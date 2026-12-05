@@ -1,0 +1,16 @@
+{
+  "name": "Arrow Escape Ultimate",
+  "short_name": "Arrow Escape",
+  "start_url": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B1021",
+  "theme_color": "#0B1021",
+  "icons": [
+    {
+      "src": "./icons/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

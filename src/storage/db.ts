@@ -1,0 +1,218 @@
+export interface LevelProgress {
+  levelId: number;
+  completed: boolean;
+  stars: 1 | 2 | 3;
+  bestTimeSec: number;
+  bestMoves: number;
+}
+
+export interface PlayerSettings {
+  soundEnabled: boolean;
+  musicEnabled: boolean;
+  hapticsEnabled: boolean;
+  highQualityEffects: boolean;
+}
+
+export interface PlayerStats {
+  totalMoves: number;
+  totalArrowsCleared: number;
+  totalTimePlayedSec: number;
+  dailyChallengesCompleted: number;
+  perfectLevels: number;
+}
+
+export interface PlayerSaveData {
+  version: number;
+  onboardingCompleted: boolean;
+  highestUnlockedLevel: number;
+  currentLevel: number;
+  coins: number;
+  unlockedThemes: string[];
+  activeThemeId: string;
+  unlockedSkins: string[];
+  activeSkinId: string;
+  levelProgress: Record<number, LevelProgress>;
+  unlockedAchievements: string[];
+  claimedAchievements: string[];
+  lastDailyLoginDate: string | null; // YYYY-MM-DD
+  dailyLoginStreak: number;
+  completedDailyDates: string[];
+  settings: PlayerSettings;
+  stats: PlayerStats;
+}
+
+const DB_NAME = 'arrow_escape_ultimate_db';
+const DB_VERSION = 1;
+const STORE_NAME = 'player_state';
+const SAVE_KEY = 'primary_profile';
+
+export function createDefaultSaveData(): PlayerSaveData {
+  return {
+    version: 1,
+    onboardingCompleted: false,
+    highestUnlockedLevel: 500, // QA Testing Mode: all 500 levels unlocked
+    currentLevel: 1,
+    coins: 100,
+    unlockedThemes: ['midnight_sapphire'],
+    activeThemeId: 'midnight_sapphire',
+    unlockedSkins: ['prism_gloss'],
+    activeSkinId: 'prism_gloss',
+    levelProgress: {},
+    unlockedAchievements: [],
+    claimedAchievements: [],
+    lastDailyLoginDate: null,
+    dailyLoginStreak: 0,
+    completedDailyDates: [],
+    settings: {
+      soundEnabled: true,
+      musicEnabled: true,
+      hapticsEnabled: true,
+      highQualityEffects: true,
+    },
+    stats: {
+      totalMoves: 0,
+      totalArrowsCleared: 0,
+      totalTimePlayedSec: 0,
+      dailyChallengesCompleted: 0,
+      perfectLevels: 0,
+    },
+  };
+}
+
+function openDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB not available'));
+      return;
+    }
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function loadSaveData(): Promise<PlayerSaveData> {
+  try {
+    const db = await openDatabase();
+    return await new Promise<PlayerSaveData>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(SAVE_KEY);
+      req.onsuccess = () => {
+        if (req.result) {
+          resolve({
+            ...createDefaultSaveData(),
+            ...req.result,
+            highestUnlockedLevel: 500, // QA Testing Mode: all 500 levels unlocked
+          });
+        } else {
+          resolve(createDefaultSaveData());
+        }
+      };
+      req.onerror = () => resolve(createDefaultSaveData());
+    });
+  } catch {
+    return createDefaultSaveData();
+  }
+}
+
+export async function persistSaveData(data: PlayerSaveData): Promise<void> {
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.put(data, SAVE_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Graceful no-op if storage unavailable
+  }
+}
+
+export async function resetSaveData(): Promise<PlayerSaveData> {
+  const fresh = createDefaultSaveData();
+  await persistSaveData(fresh);
+  return fresh;
+}
+
+export function getTodayDateStr(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getCompletedLevelCount(save: PlayerSaveData): number {
+  return Object.values(save.levelProgress).filter((p) => p.completed).length;
+}
+
+export function getTotalStarsCount(save: PlayerSaveData): number {
+  return Object.values(save.levelProgress).reduce((sum, p) => sum + (p.completed ? p.stars : 0), 0);
+}
+
+export function getChapterCompletedCount(save: PlayerSaveData, chapter: number): number {
+  const start = (chapter - 1) * 100 + 1;
+  const end = chapter * 100;
+  let count = 0;
+  for (let id = start; id <= end; id++) {
+    if (save.levelProgress[id]?.completed) count++;
+  }
+  return count;
+}
+
+export function recordLevelCompletion(
+  save: PlayerSaveData,
+  levelId: number,
+  stars: 1 | 2 | 3,
+  timeSec: number,
+  moves: number,
+  arrowsCleared: number
+): { updated: PlayerSaveData; coinsEarned: number; newlyCompleted: boolean } {
+  const prev = save.levelProgress[levelId];
+  const newlyCompleted = !prev?.completed;
+
+  const bestStars = prev ? (Math.max(prev.stars, stars) as 1 | 2 | 3) : stars;
+  const bestTimeSec = prev ? Math.min(prev.bestTimeSec, timeSec) : timeSec;
+  const bestMoves = prev ? Math.min(prev.bestMoves, moves) : moves;
+
+  const coinsEarned = newlyCompleted ? 15 + stars * 10 : stars > (prev?.stars ?? 0) ? 10 : 5;
+
+  const nextProgress = {
+    ...save.levelProgress,
+    [levelId]: {
+      levelId,
+      completed: true,
+      stars: bestStars,
+      bestTimeSec,
+      bestMoves,
+    },
+  };
+
+  const perfectLevels = Object.values(nextProgress).filter((p) => p.stars === 3).length;
+
+  const updated: PlayerSaveData = {
+    ...save,
+    highestUnlockedLevel: Math.min(500, Math.max(save.highestUnlockedLevel, levelId + 1)),
+    currentLevel: Math.min(500, levelId + 1),
+    coins: save.coins + coinsEarned,
+    levelProgress: nextProgress,
+    stats: {
+      ...save.stats,
+      totalMoves: save.stats.totalMoves + moves,
+      totalArrowsCleared: save.stats.totalArrowsCleared + arrowsCleared,
+      totalTimePlayedSec: save.stats.totalTimePlayedSec + timeSec,
+      perfectLevels,
+    },
+  };
+
+  return { updated, coinsEarned, newlyCompleted };
+}
