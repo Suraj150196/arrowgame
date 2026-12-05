@@ -50,7 +50,7 @@ export function createDefaultSaveData(): PlayerSaveData {
   return {
     version: 1,
     onboardingCompleted: false,
-    highestUnlockedLevel: 500, // QA Testing Mode: all 500 levels unlocked
+    highestUnlockedLevel: 1,
     currentLevel: 1,
     coins: 100,
     unlockedThemes: ['midnight_sapphire'],
@@ -106,11 +106,13 @@ export async function loadSaveData(): Promise<PlayerSaveData> {
       const req = store.get(SAVE_KEY);
       req.onsuccess = () => {
         if (req.result) {
-          resolve({
-            ...createDefaultSaveData(),
-            ...req.result,
-            highestUnlockedLevel: 500, // QA Testing Mode: all 500 levels unlocked
-          });
+          const merged: PlayerSaveData = { ...createDefaultSaveData(), ...req.result };
+          const completedIds = Object.values(merged.levelProgress)
+            .filter((p) => p.completed)
+            .map((p) => p.levelId);
+          const maxCompleted = completedIds.length > 0 ? Math.max(...completedIds) : 0;
+          merged.highestUnlockedLevel = Math.min(500, maxCompleted + 1);
+          resolve(merged);
         } else {
           resolve(createDefaultSaveData());
         }
