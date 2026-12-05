@@ -107,11 +107,12 @@ export async function loadSaveData(): Promise<PlayerSaveData> {
       req.onsuccess = () => {
         if (req.result) {
           const merged: PlayerSaveData = { ...createDefaultSaveData(), ...req.result };
-          const completedIds = Object.values(merged.levelProgress)
-            .filter((p) => p.completed)
-            .map((p) => p.levelId);
-          const maxCompleted = completedIds.length > 0 ? Math.max(...completedIds) : 0;
-          merged.highestUnlockedLevel = Math.min(500, maxCompleted + 1);
+          let sequentialMax = 1;
+          while (sequentialMax < 500 && merged.levelProgress[sequentialMax]?.completed) {
+            sequentialMax++;
+          }
+          merged.highestUnlockedLevel = sequentialMax;
+          merged.currentLevel = Math.min(merged.currentLevel, sequentialMax);
           resolve(merged);
         } else {
           resolve(createDefaultSaveData());

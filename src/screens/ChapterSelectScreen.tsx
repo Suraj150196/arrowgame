@@ -27,7 +27,8 @@ export const ChapterSelectScreen: React.FC<ChapterSelectScreenProps> = ({
       <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {CHAPTERS.map((ch) => {
           const cleared = getChapterCompletedCount(save, ch.id);
-          const unlocked = save.highestUnlockedLevel >= ch.startLevel;
+          const unlocked =
+            ch.id === 1 || getChapterCompletedCount(save, ch.id - 1) === 100;
 
           return (
             <button
