@@ -32,12 +32,12 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({ save, onBack }) => {
     return `${mins}m ${rem}s`;
   };
 
-  const statCards = [
+  const statRows = [
     { label: 'Levels Completed', value: `${completed} / 500`, accent: '#38BDF8' },
     { label: 'Total Stars Earned', value: `${stars} / 1,500`, accent: '#FBBF24' },
     { label: '3-Star Perfects', value: `${save.stats.perfectLevels}`, accent: '#34D399' },
     { label: 'Completed Chapters', value: `${completedChapters} / 5`, accent: '#A78BFA' },
-    { label: 'Total Moves Made', value: `${save.stats.totalMoves}`, accent: '#F472B6' },
+    { label: 'Total Moves Made', value: `${save.stats.totalMoves}`, accent: '#FB7185' },
     { label: 'Arrows Escaped', value: `${save.stats.totalArrowsCleared}`, accent: '#38BDF8' },
     { label: 'Fastest Clear', value: fastestTime !== null ? `${fastestTime}s` : '—', accent: '#34D399' },
     { label: 'Time Played', value: formatDuration(save.stats.totalTimePlayedSec), accent: '#FBBF24' },
@@ -49,19 +49,23 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({ save, onBack }) => {
         <button className="icon-circle-btn" onClick={onBack} aria-label="Back">
           <BackIcon />
         </button>
-        <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Player Statistics</h2>
+        <h2 className="font-display" style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Statistics</h2>
         <div style={{ width: 42 }} />
       </div>
 
-      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          {statCards.map((st) => (
-            <div key={st.label} className="glass-card" style={{ padding: 16 }}>
-              <div style={{ fontSize: 12, color: '#94A3B8', marginBottom: 6 }}>{st.label}</div>
-              <div style={{ fontSize: 22, fontWeight: 900, color: st.accent }}>{st.value}</div>
-            </div>
-          ))}
-        </div>
+      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column' }}>
+        {statRows.map((st, idx) => (
+          <div
+            key={st.label}
+            className="hairline-row stagger-item"
+            style={{ animationDelay: `${idx * 0.03}s`, cursor: 'default', padding: '16px 4px' }}
+          >
+            <span style={{ fontSize: 14, fontWeight: 600, color: '#A1A1AA' }}>{st.label}</span>
+            <span className="font-mono-num" style={{ fontSize: 18, fontWeight: 700, color: st.accent }}>
+              {st.value}
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -39,45 +39,41 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         <button className="icon-circle-btn" onClick={onBack} aria-label="Back">
           <BackIcon />
         </button>
-        <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Settings</h2>
+        <h2 className="font-display" style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Settings</h2>
         <div style={{ width: 42 }} />
       </div>
 
-      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {toggles.map((item) => {
-          const active = save.settings[item.key];
-          return (
-            <div
-              key={item.key}
-              className="glass-card"
-              style={{
-                padding: '14px 16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-              }}
-            >
-              <div>
-                <div style={{ fontSize: 15, fontWeight: 700 }}>{item.label}</div>
-                <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 2 }}>{item.desc}</div>
-              </div>
-              <Button
-                size="sm"
-                variant={active ? 'emerald' : 'glass'}
-                onClick={() => onUpdateSettings({ [item.key]: !active })}
-                style={{ minWidth: 64 }}
+      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div>
+          {toggles.map((item, idx) => {
+            const active = save.settings[item.key];
+            return (
+              <div
+                key={item.key}
+                className="hairline-row stagger-item"
+                style={{ animationDelay: `${idx * 0.03}s`, cursor: 'default', padding: '16px 4px' }}
               >
-                {active ? 'ON' : 'OFF'}
-              </Button>
-            </div>
-          );
-        })}
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 700 }}>{item.label}</div>
+                  <div style={{ fontSize: 12, color: '#71717A', marginTop: 2 }}>{item.desc}</div>
+                </div>
+                <Button
+                  size="sm"
+                  variant={active ? 'primary' : 'glass'}
+                  onClick={() => onUpdateSettings({ [item.key]: !active })}
+                  style={{ minWidth: 64 }}
+                >
+                  {active ? 'ON' : 'OFF'}
+                </Button>
+              </div>
+            );
+          })}
+        </div>
 
-        <div className="glass-card" style={{ padding: 16, marginTop: 10 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Data &amp; Progress</div>
-          <div style={{ fontSize: 12, color: '#94A3B8', marginBottom: 14 }}>
-            All 500 levels and your progress are saved locally in IndexedDB for offline play.
+        <div style={{ padding: '10px 4px' }}>
+          <div className="font-display" style={{ fontSize: 15, fontWeight: 800, marginBottom: 4 }}>Data &amp; Progress</div>
+          <div style={{ fontSize: 12, color: '#71717A', marginBottom: 14, lineHeight: 1.5 }}>
+            All 500 levels and your activity log are saved locally in IndexedDB for offline play.
           </div>
 
           {!confirmReset ? (
@@ -85,7 +81,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               Reset All Progress
             </Button>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ fontSize: 13, color: '#FB7185', fontWeight: 700, textAlign: 'center' }}>
                 Are you sure? This clears all stars, coins, and unlocked levels.
               </div>
@@ -107,7 +103,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           )}
         </div>
 
-        <div style={{ textAlign: 'center', fontSize: 12, color: '#64748B', marginTop: 8 }}>
+        <div style={{ textAlign: 'center', fontSize: 11, color: '#52525B', marginTop: 4 }}>
           Arrow Escape Ultimate v1.0.0 • 500 Verified Levels
         </div>
       </div>

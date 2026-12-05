@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button } from '../components/Button';
-import { BackIcon, CoinIcon, PlayIcon } from '../components/Icons';
+import { BackIcon, CalendarDailyIcon, CoinIcon, PlayIcon, TrophyIcon } from '../components/Icons';
 import { getTodayDateStr, PlayerSaveData } from '../storage/db';
 
 interface DailyChallengeScreenProps {
@@ -14,7 +14,7 @@ export function getDailyLevelId(dateStr: string): number {
   for (let i = 0; i < dateStr.length; i++) {
     hash = (hash * 31 + dateStr.charCodeAt(i)) >>> 0;
   }
-  return (hash % 400) + 101; // Picks a rich Easy..Expert puzzle (101..500)
+  return (hash % 400) + 101;
 }
 
 export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
@@ -32,55 +32,57 @@ export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
         <button className="icon-circle-btn" onClick={onBack} aria-label="Back">
           <BackIcon />
         </button>
-        <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Daily Challenge</h2>
+        <h2 className="font-display" style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Daily Challenge</h2>
         <div style={{ width: 42 }} />
       </div>
 
-      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div
-          className="glass-card"
           style={{
-            padding: 24,
+            padding: '28px 4px 24px',
             textAlign: 'center',
-            background: 'linear-gradient(145deg, rgba(124, 58, 237, 0.25), rgba(20, 29, 60, 0.9))',
-            borderColor: 'rgba(167, 139, 250, 0.4)',
+            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
           }}
         >
-          <div style={{ fontSize: 44, marginBottom: 10 }}>{completedToday ? '🏆' : '📅'}</div>
-          <div style={{ fontSize: 12, fontWeight: 800, color: '#A78BFA', letterSpacing: '0.14em' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
+            {completedToday ? <TrophyIcon size={40} color="#FBBF24" /> : <CalendarDailyIcon size={40} color="#A78BFA" />}
+          </div>
+          <div className="font-mono-num" style={{ fontSize: 12, fontWeight: 700, color: '#A78BFA', letterSpacing: '0.16em' }}>
             {today}
           </div>
-          <h3 style={{ margin: '8px 0 8px', fontSize: 22, fontWeight: 800 }}>
+          <h3 className="font-display" style={{ margin: '8px 0 10px', fontSize: 25, fontWeight: 900 }}>
             {completedToday ? 'Challenge Completed!' : "Today's Featured Puzzle"}
           </h3>
-          <p style={{ margin: '0 0 18px', fontSize: 14, color: '#CBD5E1', lineHeight: 1.5 }}>
+          <p style={{ margin: '0 0 20px', fontSize: 14, color: '#A1A1AA', lineHeight: 1.6 }}>
             {completedToday
               ? 'You conquered today’s puzzle and claimed the bonus reward. Come back tomorrow for a fresh challenge!'
               : `Solve Matrix #${dailyLevelId} today to earn a +75 Coin bonus and boost your Daily Challenger streak.`}
           </p>
 
           <div
+            className="font-mono-num"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
               padding: '6px 14px',
               borderRadius: 99,
-              background: 'rgba(251, 191, 36, 0.15)',
-              color: '#FDE68A',
+              background: '#111115',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              color: '#FBBF24',
               fontWeight: 700,
-              fontSize: 14,
-              marginBottom: 20,
+              fontSize: 13,
+              marginBottom: 22,
             }}
           >
-            <CoinIcon size={16} />
+            <CoinIcon size={15} />
             <span>Bonus: +75 Coins</span>
           </div>
 
           <Button
             fullWidth
             size="lg"
-            variant={completedToday ? 'glass' : 'violet'}
+            variant={completedToday ? 'glass' : 'primary'}
             onClick={() => onStartDaily(dailyLevelId)}
           >
             <PlayIcon size={18} />
@@ -88,11 +90,13 @@ export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
           </Button>
         </div>
 
-        <div className="glass-card" style={{ padding: 18 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>Daily Challenge Stats</div>
-          <div style={{ fontSize: 13, color: '#94A3B8' }}>
-            Total Daily Puzzles Solved:{' '}
-            <strong style={{ color: '#F8FAFC' }}>{save.stats.dailyChallengesCompleted}</strong>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 2px' }}>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>Daily Challenge Stats</div>
+            <div style={{ fontSize: 12, color: '#71717A', marginTop: 2 }}>Total Daily Puzzles Solved</div>
+          </div>
+          <div className="font-mono-num" style={{ fontSize: 24, fontWeight: 700, color: '#FFFFFF' }}>
+            {save.stats.dailyChallengesCompleted}
           </div>
         </div>
       </div>

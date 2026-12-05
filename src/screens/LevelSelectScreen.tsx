@@ -28,15 +28,15 @@ export const LevelSelectScreen: React.FC<LevelSelectScreenProps> = ({
           <BackIcon />
         </button>
         <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 16, fontWeight: 800 }}>{chapter.title}</div>
-          <div style={{ fontSize: 11, color: chapter.accentColor, fontWeight: 700 }}>
+          <div className="font-display" style={{ fontSize: 17, fontWeight: 800 }}>{chapter.title}</div>
+          <div style={{ fontSize: 11, color: '#71717A', fontWeight: 700 }}>
             Levels {chapter.startLevel}–{chapter.endLevel} • {chapter.difficulty}
           </div>
         </div>
         <div style={{ width: 42 }} />
       </div>
 
-      <div className="scroll-area">
+      <div className="scroll-area" style={{ paddingTop: 14 }}>
         <div
           style={{
             display: 'grid',
@@ -54,29 +54,28 @@ export const LevelSelectScreen: React.FC<LevelSelectScreenProps> = ({
                 key={id}
                 disabled={!unlocked}
                 onClick={() => unlocked && onSelectLevel(id)}
-                className="glass-card"
                 style={{
-                  padding: '12px 6px',
-                  borderRadius: 16,
+                  minHeight: 60,
+                  padding: '10px 6px',
+                  borderRadius: 14,
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: 6,
                   cursor: unlocked ? 'pointer' : 'not-allowed',
-                  opacity: unlocked ? 1 : 0.45,
-                  borderColor: isCurrent
-                    ? '#38BDF8'
+                  opacity: unlocked ? 1 : 0.32,
+                  border: isCurrent
+                    ? '1.5px solid #FFFFFF'
                     : prog?.completed
-                    ? 'rgba(52, 211, 153, 0.35)'
-                    : 'rgba(148, 163, 184, 0.16)',
-                  background: isCurrent
-                    ? 'rgba(56, 189, 248, 0.2)'
-                    : 'rgba(20, 29, 60, 0.82)',
-                  color: '#F8FAFC',
+                    ? '1px solid rgba(52, 211, 153, 0.36)'
+                    : '1px solid rgba(255, 255, 255, 0.1)',
+                  background: isCurrent ? '#FFFFFF' : '#0B0B0E',
+                  color: isCurrent ? '#000000' : '#FFFFFF',
+                  transition: 'transform 0.14s ease',
                 }}
               >
-                <span style={{ fontSize: 16, fontWeight: 800 }}>{id}</span>
+                <span className="font-mono-num" style={{ fontSize: 15, fontWeight: 700 }}>{id}</span>
                 {unlocked ? (
                   <div style={{ display: 'flex', gap: 2 }}>
                     {[1, 2, 3].map((s) => (
@@ -88,7 +87,7 @@ export const LevelSelectScreen: React.FC<LevelSelectScreenProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <LockIcon size={13} color="#94A3B8" />
+                  <LockIcon size={13} color="#71717A" />
                 )}
               </button>
             );

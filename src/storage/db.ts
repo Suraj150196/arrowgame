@@ -21,6 +21,15 @@ export interface PlayerStats {
   perfectLevels: number;
 }
 
+export interface ActivityLogEntry {
+  id: string;
+  type: 'level' | 'daily' | 'reward' | 'achievement' | 'shop';
+  title: string;
+  detail: string;
+  coinsDelta?: number;
+  timestamp: number;
+}
+
 export interface PlayerSaveData {
   version: number;
   onboardingCompleted: boolean;
@@ -37,6 +46,7 @@ export interface PlayerSaveData {
   lastDailyLoginDate: string | null; // YYYY-MM-DD
   dailyLoginStreak: number;
   completedDailyDates: string[];
+  activityLog: ActivityLogEntry[];
   settings: PlayerSettings;
   stats: PlayerStats;
 }
@@ -63,6 +73,7 @@ export function createDefaultSaveData(): PlayerSaveData {
     lastDailyLoginDate: null,
     dailyLoginStreak: 0,
     completedDailyDates: [],
+    activityLog: [],
     settings: {
       soundEnabled: true,
       musicEnabled: true,
@@ -172,6 +183,18 @@ export function getChapterCompletedCount(save: PlayerSaveData, chapter: number):
   return count;
 }
 
+export function appendActivityLog(
+  log: ActivityLogEntry[] | undefined,
+  entry: Omit<ActivityLogEntry, 'id' | 'timestamp'>
+): ActivityLogEntry[] {
+  const next: ActivityLogEntry = {
+    ...entry,
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: Date.now(),
+  };
+  return [next, ...(log ?? [])].slice(0, 60);
+}
+
 export function recordLevelCompletion(
   save: PlayerSaveData,
   levelId: number,
@@ -208,6 +231,12 @@ export function recordLevelCompletion(
     currentLevel: Math.min(500, levelId + 1),
     coins: save.coins + coinsEarned,
     levelProgress: nextProgress,
+    activityLog: appendActivityLog(save.activityLog, {
+      type: 'level',
+      title: `Level ${levelId} Cleared`,
+      detail: `${stars}/3 Stars • ${moves} moves • ${timeSec}s`,
+      coinsDelta: coinsEarned,
+    }),
     stats: {
       ...save.stats,
       totalMoves: save.stats.totalMoves + moves,

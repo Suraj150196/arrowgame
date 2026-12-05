@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button } from '../components/Button';
-import { CoinIcon, StarIcon } from '../components/Icons';
+import { CoinIcon, PlayIcon, StarIcon } from '../components/Icons';
 
 interface LevelCompleteModalProps {
   levelId: number;
@@ -30,26 +30,31 @@ export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
   return (
     <div className="modal-backdrop">
       <div
-        className="glass-card modal-panel"
+        className="mono-panel modal-panel"
         style={{
           textAlign: 'center',
           display: 'flex',
           flexDirection: 'column',
           gap: 16,
-          background: 'linear-gradient(160deg, rgba(16, 26, 58, 0.96), rgba(11, 16, 33, 0.98))',
-          borderColor: 'rgba(56, 189, 248, 0.4)',
         }}
       >
-        <div style={{ fontSize: 12, fontWeight: 800, color: '#34D399', letterSpacing: '0.16em' }}>
-          {isDailyChallenge ? 'DAILY CHALLENGE CLEARED!' : `LEVEL ${levelId} COMPLETE`}
+        <div
+          style={{
+            fontSize: 11,
+            fontWeight: 800,
+            color: '#34D399',
+            letterSpacing: '0.18em',
+          }}
+        >
+          {isDailyChallenge ? 'DAILY CHALLENGE CLEARED' : `LEVEL ${levelId} COMPLETE`}
         </div>
 
-        <h2 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>
+        <h2 className="font-display" style={{ margin: 0, fontSize: 27, fontWeight: 900, letterSpacing: '-0.02em' }}>
           {stars === 3 ? 'Flawless Escape!' : stars === 2 ? 'Great Job!' : 'Level Cleared!'}
         </h2>
 
         {/* Animated Stars */}
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 12, padding: '6px 0' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 12, padding: '4px 0' }}>
           {[1, 2, 3].map((s, idx) => (
             <div
               key={s}
@@ -61,36 +66,37 @@ export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
           ))}
         </div>
 
-        {/* Summary Metrics */}
+        {/* Summary Metrics (Borderless Monochrome) */}
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: '1fr 1fr 1fr',
             gap: 8,
-            background: 'rgba(15, 23, 42, 0.6)',
-            padding: 12,
-            borderRadius: 14,
+            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            padding: '14px 4px',
           }}
         >
           <div>
-            <div style={{ fontSize: 11, color: '#94A3B8' }}>Time</div>
-            <div style={{ fontSize: 16, fontWeight: 800 }}>{timeFormatted}</div>
+            <div style={{ fontSize: 11, color: '#71717A', fontWeight: 600, marginBottom: 4 }}>TIME</div>
+            <div className="font-mono-num" style={{ fontSize: 16, fontWeight: 700 }}>{timeFormatted}</div>
           </div>
           <div>
-            <div style={{ fontSize: 11, color: '#94A3B8' }}>Moves</div>
-            <div style={{ fontSize: 16, fontWeight: 800 }}>{moves}</div>
+            <div style={{ fontSize: 11, color: '#71717A', fontWeight: 600, marginBottom: 4 }}>MOVES</div>
+            <div className="font-mono-num" style={{ fontSize: 16, fontWeight: 700 }}>{moves}</div>
           </div>
           <div>
-            <div style={{ fontSize: 11, color: '#94A3B8' }}>Reward</div>
-            <div style={{ fontSize: 16, fontWeight: 800, color: '#FDE68A', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <CoinIcon size={15} /> +{coinsEarned}
+            <div style={{ fontSize: 11, color: '#71717A', fontWeight: 600, marginBottom: 4 }}>REWARD</div>
+            <div className="font-mono-num" style={{ fontSize: 16, fontWeight: 700, color: '#FBBF24', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <CoinIcon size={14} /> +{coinsEarned}
             </div>
           </div>
         </div>
 
         {hasNextLevel && (
-          <Button fullWidth size="lg" variant="emerald" onClick={onNextLevel}>
-            Next Level →
+          <Button fullWidth size="lg" variant="primary" onClick={onNextLevel}>
+            <PlayIcon size={18} />
+            <span>Next Level</span>
           </Button>
         )}
 

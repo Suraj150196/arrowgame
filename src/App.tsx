@@ -19,7 +19,9 @@ import { StatsScreen } from './screens/StatsScreen';
 import { ThemeShopScreen } from './screens/ThemeShopScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { HowToPlayScreen } from './screens/HowToPlayScreen';
+import { ProfileScreen } from './screens/ProfileScreen';
 import {
+  appendActivityLog,
   getTodayDateStr,
   loadSaveData,
   persistSaveData,
@@ -74,7 +76,8 @@ export const App: React.FC = () => {
           curr === 'stats' ||
           curr === 'shop' ||
           curr === 'settings' ||
-          curr === 'howtoplay'
+          curr === 'howtoplay' ||
+          curr === 'profile'
         ) {
           return 'menu';
         }
@@ -121,6 +124,7 @@ export const App: React.FC = () => {
       }}
     >
       <div className="ambient-bg">
+        <div className="ambient-grid" />
         <div className="ambient-orb orb-1" />
         <div className="ambient-orb orb-2" />
       </div>
@@ -198,6 +202,12 @@ export const App: React.FC = () => {
                     completedDailyDates: firstDailyToday
                       ? [...s.completedDailyDates, today]
                       : s.completedDailyDates,
+                    activityLog: appendActivityLog(s.activityLog, {
+                      type: 'daily',
+                      title: 'Daily Challenge Solved',
+                      detail: `Matrix #${activeLevel.id} • ${stars}/3 Stars`,
+                      coinsDelta: earned,
+                    }),
                     stats: {
                       ...s.stats,
                       totalMoves: s.stats.totalMoves + moves,
@@ -248,6 +258,12 @@ export const App: React.FC = () => {
                 coins: s.coins + coins,
                 lastDailyLoginDate: today,
                 dailyLoginStreak: s.dailyLoginStreak + 1,
+                activityLog: appendActivityLog(s.activityLog, {
+                  type: 'reward',
+                  title: 'Daily Reward Claimed',
+                  detail: `Day ${s.dailyLoginStreak + 1} login streak`,
+                  coinsDelta: coins,
+                }),
               }));
             }}
             onBack={() => setScreen('menu')}
@@ -262,6 +278,12 @@ export const App: React.FC = () => {
                 ...s,
                 coins: s.coins + coins,
                 claimedAchievements: [...s.claimedAchievements, id],
+                activityLog: appendActivityLog(s.activityLog, {
+                  type: 'achievement',
+                  title: 'Achievement Claimed',
+                  detail: id.replace(/_/g, ' '),
+                  coinsDelta: coins,
+                }),
               }));
             }}
             onBack={() => setScreen('menu')}
@@ -283,6 +305,12 @@ export const App: React.FC = () => {
                   coins: s.coins - price,
                   unlockedThemes: [...s.unlockedThemes, themeId],
                   activeThemeId: themeId,
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'shop',
+                    title: 'Board Theme Unlocked',
+                    detail: themeId.replace(/_/g, ' '),
+                    coinsDelta: -price,
+                  }),
                 };
               });
             }}
@@ -297,6 +325,12 @@ export const App: React.FC = () => {
                   coins: s.coins - price,
                   unlockedSkins: [...s.unlockedSkins, skinId],
                   activeSkinId: skinId,
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'shop',
+                    title: 'Arrow Skin Unlocked',
+                    detail: skinId.replace(/_/g, ' '),
+                    coinsDelta: -price,
+                  }),
                 };
               });
             }}
@@ -325,6 +359,10 @@ export const App: React.FC = () => {
 
         {save && screen === 'howtoplay' && (
           <HowToPlayScreen onBack={() => setScreen('menu')} />
+        )}
+
+        {save && screen === 'profile' && (
+          <ProfileScreen save={save} onBack={() => setScreen('menu')} />
         )}
       </div>
     </div>

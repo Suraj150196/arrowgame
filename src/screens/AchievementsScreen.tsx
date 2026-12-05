@@ -1,7 +1,7 @@
 import React from 'react';
 import { soundManager } from '../audio/soundManager';
 import { Button } from '../components/Button';
-import { BackIcon, CoinIcon } from '../components/Icons';
+import { AchievementGlyph, BackIcon, CheckBadgeIcon, CoinIcon } from '../components/Icons';
 import { ACHIEVEMENTS } from '../data/achievements';
 import {
   getChapterCompletedCount,
@@ -51,56 +51,56 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
         <button className="icon-circle-btn" onClick={onBack} aria-label="Back">
           <BackIcon />
         </button>
-        <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Achievements</h2>
+        <h2 className="font-display" style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Achievements</h2>
         <div className="coin-pill">
-          <CoinIcon size={15} />
+          <CoinIcon size={14} />
           <span>{save.coins}</span>
         </div>
       </div>
 
-      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {ACHIEVEMENTS.map((ach) => {
+      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column' }}>
+        {ACHIEVEMENTS.map((ach, idx) => {
           const prog = getAchievementProgress(save, ach.id);
           const completed = prog >= ach.target;
           const claimed = save.claimedAchievements.includes(ach.id);
           const pct = Math.min(100, Math.round((prog / ach.target) * 100));
 
           return (
-            <div key={ach.id} className="glass-card" style={{ padding: 16 }}>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                <div
-                  style={{
-                    width: 46,
-                    height: 46,
-                    borderRadius: 14,
-                    background: 'rgba(56, 189, 248, 0.14)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 24,
-                    flexShrink: 0,
-                  }}
-                >
-                  {ach.icon}
-                </div>
+            <div
+              key={ach.id}
+              className="hairline-row stagger-item"
+              style={{
+                animationDelay: `${idx * 0.03}s`,
+                flexDirection: 'column',
+                alignItems: 'stretch',
+                gap: 10,
+                padding: '16px 4px',
+                cursor: 'default',
+              }}
+            >
+              <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+                <AchievementGlyph id={ach.id} size={23} />
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 15, fontWeight: 800 }}>{ach.title}</div>
-                  <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 2 }}>{ach.description}</div>
+                  <div className="font-display" style={{ fontSize: 15, fontWeight: 800 }}>{ach.title}</div>
+                  <div style={{ fontSize: 12, color: '#71717A', marginTop: 2 }}>{ach.description}</div>
                 </div>
               </div>
 
-              <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ flex: 1 }}>
                   <div className="progress-track">
                     <div className="progress-fill" style={{ width: `${pct}%` }} />
                   </div>
-                  <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 4 }}>
+                  <div className="font-mono-num" style={{ fontSize: 11, color: '#71717A', marginTop: 4 }}>
                     {prog} / {ach.target}
                   </div>
                 </div>
 
                 {claimed ? (
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#34D399' }}>Claimed ✓</span>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#34D399', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <CheckBadgeIcon size={14} color="#34D399" />
+                    <span>Claimed</span>
+                  </span>
                 ) : completed ? (
                   <Button
                     size="sm"
@@ -110,11 +110,13 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
                       onClaimAchievement(ach.id, ach.rewardCoins);
                     }}
                   >
-                    +{ach.rewardCoins} 🪙
+                    <span>+{ach.rewardCoins}</span>
+                    <CoinIcon size={13} />
                   </Button>
                 ) : (
-                  <span style={{ fontSize: 12, color: '#FDE68A', fontWeight: 700 }}>
-                    +{ach.rewardCoins} 🪙
+                  <span className="font-mono-num" style={{ fontSize: 12, color: '#FBBF24', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <span>+{ach.rewardCoins}</span>
+                    <CoinIcon size={13} />
                   </span>
                 )}
               </div>

@@ -19,9 +19,9 @@ export const Button: React.FC<ButtonProps> = ({
   ...rest
 }) => {
   const sizeStyles: Record<string, React.CSSProperties> = {
-    sm: { padding: '8px 14px', fontSize: 13 },
-    md: { padding: '12px 20px', fontSize: 15 },
-    lg: { padding: '15px 24px', fontSize: 17 },
+    sm: { padding: '9px 14px', fontSize: 13, minHeight: 40 },
+    md: { padding: '12px 20px', fontSize: 15, minHeight: 46 },
+    lg: { padding: '15px 24px', fontSize: 16, minHeight: 54 },
   };
 
   return (

@@ -1,7 +1,7 @@
 import React from 'react';
 import { soundManager } from '../audio/soundManager';
 import { Button } from '../components/Button';
-import { BackIcon, CoinIcon } from '../components/Icons';
+import { BackIcon, CheckBadgeIcon, CoinIcon } from '../components/Icons';
 import { getTodayDateStr, PlayerSaveData } from '../storage/db';
 
 interface RewardsScreenProps {
@@ -28,54 +28,67 @@ export const RewardsScreen: React.FC<RewardsScreenProps> = ({
         <button className="icon-circle-btn" onClick={onBack} aria-label="Back">
           <BackIcon />
         </button>
-        <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Daily Rewards</h2>
+        <h2 className="font-display" style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Daily Rewards</h2>
         <div className="coin-pill">
-          <CoinIcon size={15} />
+          <CoinIcon size={14} />
           <span>{save.coins}</span>
         </div>
       </div>
 
-      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div className="glass-card" style={{ padding: 18 }}>
-          <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 4 }}>7-Day Login Bonus</div>
-          <div style={{ fontSize: 13, color: '#94A3B8', marginBottom: 14 }}>
-            Current Streak: <strong style={{ color: '#38BDF8' }}>{save.dailyLoginStreak} days</strong>
+      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div style={{ padding: '12px 2px 6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <div className="font-display" style={{ fontSize: 18, fontWeight: 800 }}>7-Day Login Streak</div>
+            <div style={{ fontSize: 12, color: '#71717A', marginTop: 2 }}>
+              Log in daily to claim escalating coin bonuses
+            </div>
           </div>
+          <span className="font-mono-num" style={{ fontSize: 13, fontWeight: 700, color: '#38BDF8' }}>
+            {save.dailyLoginStreak}D
+          </span>
+        </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-            {DAILY_REWARDS.map((amount, idx) => {
-              const claimed = idx < currentDayIndex || (idx === currentDayIndex && !canClaim);
-              const isToday = idx === currentDayIndex && canClaim;
+        <div>
+          {DAILY_REWARDS.map((amount, idx) => {
+            const claimed = idx < currentDayIndex || (idx === currentDayIndex && !canClaim);
+            const isToday = idx === currentDayIndex && canClaim;
 
-              return (
+            return (
+              <div
+                key={idx}
+                className="hairline-row stagger-item"
+                style={{
+                  animationDelay: `${idx * 0.03}s`,
+                  cursor: 'default',
+                  padding: '14px 4px',
+                  borderColor: isToday ? 'rgba(255, 255, 255, 0.25)' : undefined,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <span className="font-mono-num" style={{ fontSize: 12, fontWeight: 700, color: isToday ? '#FFFFFF' : '#71717A', width: 48 }}>
+                    DAY {idx + 1}
+                  </span>
+                  <span className="font-mono-num" style={{ fontSize: 16, fontWeight: 700, color: '#FBBF24', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <CoinIcon size={14} /> +{amount}
+                  </span>
+                </div>
+
                 <div
-                  key={idx}
                   style={{
-                    padding: '12px 6px',
-                    borderRadius: 14,
-                    textAlign: 'center',
-                    background: isToday
-                      ? 'rgba(56, 189, 248, 0.22)'
-                      : claimed
-                      ? 'rgba(52, 211, 153, 0.14)'
-                      : 'rgba(15, 23, 42, 0.55)',
-                    border: isToday
-                      ? '1.5px solid #38BDF8'
-                      : '1px solid rgba(148, 163, 184, 0.18)',
-                    gridColumn: idx === 6 ? 'span 2' : undefined,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: claimed ? '#34D399' : isToday ? '#FFFFFF' : '#52525B',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
                   }}
                 >
-                  <div style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8' }}>Day {idx + 1}</div>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: '#FDE68A', margin: '4px 0' }}>
-                    +{amount}
-                  </div>
-                  <div style={{ fontSize: 11, color: claimed ? '#34D399' : isToday ? '#38BDF8' : '#64748B' }}>
-                    {claimed ? 'Claimed' : isToday ? 'Ready!' : 'Locked'}
-                  </div>
+                  {claimed && <CheckBadgeIcon size={14} color="#34D399" />}
+                  <span>{claimed ? 'Claimed' : isToday ? 'Ready' : 'Locked'}</span>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })}
         </div>
 
         <Button

@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { haptics } from '../audio/haptics';
 import { soundManager } from '../audio/soundManager';
 import {
+  BrokenHeartIcon,
+  CoinIcon,
+  HeartIcon,
   HintIcon,
   PauseIcon,
   RestartIcon,
@@ -27,7 +30,7 @@ interface GameplayScreenProps {
     timeSec: number;
     moves: number;
     arrowsCleared: number;
-  }) => number; // returns coinsEarned
+  }) => number;
   onNextLevel: () => void;
   onExitToMenu: () => void;
 }
@@ -57,7 +60,6 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   } | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
-  // Reset state whenever level changes
   useEffect(() => {
     setRemainingArrows(session.getRemainingArrows());
     setMoves(0);
@@ -69,7 +71,6 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
     setStatusBanner(null);
   }, [session]);
 
-  // Timer
   useEffect(() => {
     if (paused || completionResult || hearts <= 0) return;
     const timer = window.setInterval(() => {
@@ -184,7 +185,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   return (
     <div className="screen-enter" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* Top HUD */}
-      <div className="top-bar" style={{ paddingBottom: 6 }}>
+      <div className="top-bar" style={{ paddingBottom: 8 }}>
         <button
           className="icon-circle-btn"
           onClick={() => setPaused(true)}
@@ -193,23 +194,25 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
           <PauseIcon size={18} />
         </button>
 
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 16, fontWeight: 800 }}>
+        <div style={{ textAlign: 'center', minWidth: 0 }}>
+          <div className="font-display" style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.02em' }}>
             {isDailyChallenge ? 'Daily Challenge' : `Level ${level.id}`}
           </div>
-          <div style={{ fontSize: 11, fontWeight: 700, color: chapter.accentColor }}>
+          <div style={{ fontSize: 11, fontWeight: 600, color: '#71717A' }}>
             {isDailyChallenge ? 'Special Puzzle' : `${chapter.title} • ${level.difficulty}`}
           </div>
         </div>
 
         <div
-          className="glass-card"
+          className="font-mono-num"
           style={{
             padding: '6px 12px',
-            borderRadius: 12,
-            fontSize: 13,
+            borderRadius: 999,
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            background: '#0D0D11',
+            fontSize: 12,
             fontWeight: 700,
-            fontVariantNumeric: 'tabular-nums',
+            color: '#FFFFFF',
           }}
         >
           {formatTime(elapsedSec)}
@@ -217,36 +220,33 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       </div>
 
       {/* Metrics Strip */}
-      <div style={{ padding: '4px 16px 8px' }}>
+      <div style={{ padding: '8px 18px 6px' }}>
         <div
           style={{
             display: 'flex',
+            alignItems: 'center',
             justifyContent: 'space-between',
             fontSize: 12,
-            color: '#94A3B8',
+            color: '#71717A',
             fontWeight: 600,
-            marginBottom: 6,
+            marginBottom: 8,
           }}
         >
-          <span>Moves: <strong style={{ color: '#F8FAFC' }}>{moves}</strong></span>
-          <span aria-label="Hearts">
+          <span>
+            Moves <strong className="font-mono-num" style={{ color: '#FFFFFF', marginLeft: 3 }}>{moves}</strong>
+          </span>
+          <span
+            aria-label={`Hearts: ${hearts} of 3`}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+          >
             {[1, 2, 3].map((idx) => (
-              <span
-                key={idx}
-                style={{
-                  marginRight: 2,
-                  opacity: idx <= hearts ? 1 : 0.25,
-                  filter: idx <= hearts ? 'none' : 'grayscale(1)',
-                }}
-              >
-                ❤️
-              </span>
+              <HeartIcon key={idx} size={15} active={idx <= hearts} />
             ))}
           </span>
-          <span>
-            <strong style={{ color: '#38BDF8' }}>{remainingArrows.length}</strong> / {level.arrows.length}
+          <span className="font-mono-num">
+            <strong style={{ color: '#FFFFFF' }}>{remainingArrows.length}</strong> / {level.arrows.length}
           </span>
-          <span>{progressPct}%</span>
+          <span className="font-mono-num" style={{ color: '#A1A1AA', fontWeight: 700 }}>{progressPct}%</span>
         </div>
         <div className="progress-track">
           <div className="progress-fill" style={{ width: `${progressPct}%` }} />
@@ -254,17 +254,17 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       </div>
 
       {/* Toast Banner */}
-      <div style={{ height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         {statusBanner && (
           <div
             style={{
               padding: '3px 12px',
               borderRadius: 99,
-              background: 'rgba(15, 23, 42, 0.85)',
+              background: '#141418',
               border: '1px solid rgba(251, 191, 36, 0.45)',
               color: '#FDE68A',
-              fontSize: 12,
-              fontWeight: 600,
+              fontSize: 11,
+              fontWeight: 700,
             }}
           >
             {statusBanner}
@@ -272,8 +272,8 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         )}
       </div>
 
-      {/* Phaser 3D Board */}
-      <div style={{ flex: 1, minHeight: 260, position: 'relative' }}>
+      {/* Phaser 3D Board (Colorful Arrows on Matte Black) */}
+      <div style={{ flex: 1, minHeight: 240, position: 'relative' }}>
         <PhaserGameView
           level={level}
           remainingArrows={remainingArrows}
@@ -291,14 +291,15 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
           display: 'grid',
           gridTemplateColumns: '1fr 1fr 1fr',
           gap: 10,
-          padding: '10px 16px 18px',
+          padding: '10px 18px 18px',
+          flexShrink: 0,
         }}
       >
         <button
           className="btn-3d btn-glass"
           disabled={!canUndo}
           onClick={handleUndo}
-          style={{ padding: '12px 10px', fontSize: 13 }}
+          style={{ padding: '12px 10px', fontSize: 13, minHeight: 48 }}
         >
           <UndoIcon size={17} />
           <span>Undo</span>
@@ -307,7 +308,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         <button
           className="btn-3d btn-amber"
           onClick={handleHint}
-          style={{ padding: '12px 10px', fontSize: 13 }}
+          style={{ padding: '12px 10px', fontSize: 13, minHeight: 48 }}
         >
           <HintIcon size={17} />
           <span>Hint</span>
@@ -316,7 +317,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         <button
           className="btn-3d btn-glass"
           onClick={handleRestart}
-          style={{ padding: '12px 10px', fontSize: 13 }}
+          style={{ padding: '12px 10px', fontSize: 13, minHeight: 48 }}
         >
           <RestartIcon size={17} />
           <span>Restart</span>
@@ -335,10 +336,12 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
 
       {hearts <= 0 && !completionResult && (
         <div className="modal-backdrop">
-          <div className="glass-card modal-panel" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ fontSize: 40 }}>💔</div>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Out of Hearts!</h2>
-            <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>
+          <div className="mono-panel modal-panel" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <BrokenHeartIcon size={48} />
+            </div>
+            <h2 className="font-display" style={{ margin: 0, fontSize: 23, fontWeight: 800 }}>Out of Hearts!</h2>
+            <p style={{ margin: 0, fontSize: 13, color: '#A1A1AA', lineHeight: 1.5 }}>
               Refill all 3 hearts to continue this puzzle, or restart for free.
             </p>
             <button
@@ -350,21 +353,23 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
                   setHearts(3);
                 }
               }}
-              style={{ padding: '13px 16px', fontSize: 15 }}
+              style={{ padding: '13px 16px', fontSize: 15, minHeight: 48 }}
             >
-              Refill Hearts (50 🪙)
+              <span>Refill Hearts (50</span>
+              <CoinIcon size={16} />
+              <span>)</span>
             </button>
             <button
               className="btn-3d btn-primary"
               onClick={handleRestart}
-              style={{ padding: '13px 16px', fontSize: 15 }}
+              style={{ padding: '13px 16px', fontSize: 15, minHeight: 48 }}
             >
               Restart Level
             </button>
             <button
               className="btn-3d btn-glass"
               onClick={onExitToMenu}
-              style={{ padding: '12px 16px', fontSize: 14 }}
+              style={{ padding: '12px 16px', fontSize: 14, minHeight: 46 }}
             >
               Main Menu
             </button>

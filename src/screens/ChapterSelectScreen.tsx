@@ -20,12 +20,12 @@ export const ChapterSelectScreen: React.FC<ChapterSelectScreenProps> = ({
         <button className="icon-circle-btn" onClick={onBack} aria-label="Back">
           <BackIcon />
         </button>
-        <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Select Chapter</h2>
+        <h2 className="font-display" style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Chapters</h2>
         <div style={{ width: 42 }} />
       </div>
 
-      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {CHAPTERS.map((ch) => {
+      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column' }}>
+        {CHAPTERS.map((ch, idx) => {
           const cleared = getChapterCompletedCount(save, ch.id);
           const unlocked =
             ch.id === 1 || getChapterCompletedCount(save, ch.id - 1) === 100;
@@ -33,47 +33,42 @@ export const ChapterSelectScreen: React.FC<ChapterSelectScreenProps> = ({
           return (
             <button
               key={ch.id}
+              disabled={!unlocked}
               onClick={() => unlocked && onSelectChapter(ch.id)}
-              className="glass-card"
+              className="hairline-row stagger-item"
               style={{
-                padding: 18,
-                textAlign: 'left',
-                cursor: unlocked ? 'pointer' : 'not-allowed',
-                opacity: unlocked ? 1 : 0.6,
-                borderColor: unlocked ? 'rgba(148,163,184,0.22)' : 'rgba(148,163,184,0.1)',
-                color: '#F8FAFC',
-                display: 'flex',
+                animationDelay: `${idx * 0.04}s`,
                 flexDirection: 'column',
+                alignItems: 'stretch',
                 gap: 10,
+                padding: '18px 4px',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span
                   style={{
-                    padding: '4px 10px',
-                    borderRadius: 99,
                     fontSize: 11,
                     fontWeight: 800,
-                    background: ch.gradient,
-                    color: '#0B1021',
+                    letterSpacing: '0.12em',
+                    color: unlocked ? ch.accentColor : '#52525B',
                   }}
                 >
                   CHAPTER {ch.id} • {ch.difficulty.toUpperCase()}
                 </span>
                 {unlocked ? (
-                  <span style={{ fontSize: 13, fontWeight: 700, color: ch.accentColor }}>
+                  <span className="font-mono-num" style={{ fontSize: 13, fontWeight: 700, color: '#FFFFFF' }}>
                     {cleared} / 100
                   </span>
                 ) : (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#94A3B8' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, color: '#71717A' }}>
                     <LockIcon size={14} /> Reach Lv {ch.startLevel}
                   </span>
                 )}
               </div>
 
               <div>
-                <div style={{ fontSize: 18, fontWeight: 800 }}>{ch.title}</div>
-                <div style={{ fontSize: 13, color: '#94A3B8', marginTop: 2 }}>{ch.description}</div>
+                <div className="font-display" style={{ fontSize: 19, fontWeight: 800 }}>{ch.title}</div>
+                <div style={{ fontSize: 13, color: '#71717A', marginTop: 2 }}>{ch.description}</div>
               </div>
 
               <div className="progress-track">
@@ -81,7 +76,7 @@ export const ChapterSelectScreen: React.FC<ChapterSelectScreenProps> = ({
                   className="progress-fill"
                   style={{
                     width: `${cleared}%`,
-                    background: ch.gradient,
+                    background: unlocked ? ch.accentColor : '#3F3F46',
                   }}
                 />
               </div>
