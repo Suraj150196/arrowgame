@@ -10,7 +10,6 @@ import {
   RestartIcon,
   UndoIcon,
 } from '../components/Icons';
-import { CHAPTERS } from '../data/chapters';
 import { GameSession } from '../engine/gameSession';
 import { LevelDef } from '../engine/types';
 import { ArrowEscapeScene } from '../phaser/ArrowEscapeScene';
@@ -28,9 +27,10 @@ interface GameplayScreenProps {
   onLevelCompleted: (stats: {
     stars: 1 | 2 | 3;
     timeSec: number;
+    timeLeftSec: number;
     moves: number;
     arrowsCleared: number;
-  }) => number;
+  }) => { coinsEarned: number; unlockedAchievementTitle: string | null };
   onNextLevel: () => void;
   onExitToMenu: () => void;
 }
@@ -47,48 +47,111 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
 }) => {
   const session = useMemo(() => new GameSession(level), [level]);
   const sceneRef = useRef<ArrowEscapeScene | null>(null);
+  const completionTriggeredRef = useRef(false);
+  const nextTriggeredRef = useRef(false);
+  const halfwayShownRef = useRef(false);
+
+  const timeLimitSec = level.timeLimitSec ?? 30;
 
   const [remainingArrows, setRemainingArrows] = useState(() => session.getRemainingArrows());
   const [moves, setMoves] = useState(0);
   const [hearts, setHearts] = useState(3);
   const [canUndo, setCanUndo] = useState(false);
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const [timeLeft, setTimeLeft] = useState(timeLimitSec);
+  const [freeHintsLeft, setFreeHintsLeft] = useState(3);
+  const [freeExtraTimeUsed, setFreeExtraTimeUsed] = useState(0);
+  const [dummyAd, setDummyAd] = useState<{ rewardType: 'hint' | 'time'; secondsLeft: number } | null>(null);
+  const [boardPlayable, setBoardPlayable] = useState(false);
   const [paused, setPaused] = useState(false);
   const [completionResult, setCompletionResult] = useState<{
     stars: 1 | 2 | 3;
     coinsEarned: number;
+    unlockedAchievementTitle: string | null;
   } | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
   useEffect(() => {
+    completionTriggeredRef.current = false;
+    nextTriggeredRef.current = false;
+    halfwayShownRef.current = false;
     setRemainingArrows(session.getRemainingArrows());
     setMoves(0);
     setHearts(3);
     setCanUndo(false);
-    setElapsedSec(0);
+    setTimeLeft(timeLimitSec);
+    setFreeHintsLeft(3);
+    setFreeExtraTimeUsed(0);
+    setDummyAd(null);
+    setBoardPlayable(false);
     setPaused(false);
     setCompletionResult(null);
     setStatusBanner(null);
-  }, [session]);
+  }, [session, timeLimitSec]);
 
+  // Countdown timer: starts only after board assembly finishes, pauses on pause/ad/end
   useEffect(() => {
-    if (paused || completionResult || hearts <= 0) return;
+    if (!boardPlayable || paused || dummyAd || completionResult || hearts <= 0 || timeLeft <= 0) return;
     const timer = window.setInterval(() => {
-      setElapsedSec((s) => s + 1);
+      setTimeLeft((prev) => {
+        const next = prev - 1;
+        if (next <= 0) {
+          soundManager.playBuzzer();
+          haptics.blocked();
+          return 0;
+        }
+        const warnAt = 12;
+        if (next <= warnAt) {
+          soundManager.playTick(1 - next / warnAt);
+        }
+        return next;
+      });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [paused, completionResult, hearts]);
+  }, [boardPlayable, paused, dummyAd, completionResult, hearts, timeLeft]);
 
-  const showBanner = useCallback((msg: string) => {
+  // Dummy Ad 3-second countdown
+  useEffect(() => {
+    if (!dummyAd) return;
+    if (dummyAd.secondsLeft <= 0) {
+      const reward = dummyAd.rewardType;
+      setDummyAd(null);
+      if (reward === 'hint') {
+        const hintId = session.getHint(true);
+        if (hintId) {
+          soundManager.playHint();
+          haptics.tap();
+          const arrow = session.getRemainingArrows().find((a) => a.id === hintId);
+          if (arrow) {
+            sceneRef.current?.showHint(arrow);
+            showBanner('Ad Reward: Highlighted a clear arrow!');
+          }
+        }
+      } else {
+        soundManager.playCoin();
+        haptics.success();
+        setTimeLeft(20);
+        showBanner('Ad Reward: +20s Extra Time!');
+      }
+      return;
+    }
+
+    const adTimer = window.setTimeout(() => {
+      setDummyAd((curr) => (curr ? { ...curr, secondsLeft: curr.secondsLeft - 1 } : null));
+    }, 1000);
+    return () => window.clearTimeout(adTimer);
+  }, [dummyAd, session]);
+
+  const showBanner = useCallback((msg: string, durationMs = 1500) => {
     setStatusBanner(msg);
     window.setTimeout(() => {
       setStatusBanner((prev) => (prev === msg ? null : prev));
-    }, 1500);
+    }, durationMs);
   }, []);
 
   const handleArrowTap = useCallback(
     (arrowId: string) => {
-      if (paused || completionResult || hearts <= 0) return;
+      if (!boardPlayable || paused || dummyAd || completionResult || hearts <= 0 || timeLeft <= 0) return;
+      if (completionTriggeredRef.current) return;
       soundManager.unlockAudio();
 
       const targetArrow = session.getRemainingArrows().find((a) => a.id === arrowId);
@@ -104,18 +167,34 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         const nextArrows = session.getRemainingArrows();
         setRemainingArrows(nextArrows);
 
+        if (!result.completed && !halfwayShownRef.current) {
+          const pct = Math.round(
+            ((level.arrows.length - nextArrows.length) / Math.max(1, level.arrows.length)) * 100
+          );
+          if (pct >= 50) {
+            halfwayShownRef.current = true;
+            showBanner('🎉 50% Completed! Awesome!', 2200);
+          }
+        }
+
+        if (result.completed) {
+          completionTriggeredRef.current = true;
+        }
+
         sceneRef.current?.animateArrowExit(arrowId, targetArrow, () => {
           if (result.completed) {
             soundManager.playLevelComplete();
             haptics.success();
             const stars = session.calculateStars();
-            const coinsEarned = onLevelCompleted({
+            const timeUsed = Math.max(1, timeLimitSec - timeLeft);
+            const { coinsEarned, unlockedAchievementTitle } = onLevelCompleted({
               stars,
-              timeSec: elapsedSec,
+              timeSec: timeUsed,
+              timeLeftSec: timeLeft,
               moves: session.getMoves(),
               arrowsCleared: level.arrows.length,
             });
-            setCompletionResult({ stars, coinsEarned });
+            setCompletionResult({ stars, coinsEarned, unlockedAchievementTitle });
           }
         });
       } else {
@@ -130,10 +209,23 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         );
       }
     },
-    [paused, completionResult, hearts, session, elapsedSec, level.arrows.length, onLevelCompleted, showBanner]
+    [
+      boardPlayable,
+      paused,
+      dummyAd,
+      completionResult,
+      hearts,
+      timeLeft,
+      timeLimitSec,
+      session,
+      level.arrows.length,
+      onLevelCompleted,
+      showBanner,
+    ]
   );
 
   const handleUndo = () => {
+    if (!boardPlayable || paused || dummyAd || completionResult || hearts <= 0 || timeLeft <= 0) return;
     const snap = session.undo();
     if (!snap) return;
     soundManager.playButton();
@@ -146,6 +238,9 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   };
 
   const handleRestart = () => {
+    completionTriggeredRef.current = false;
+    nextTriggeredRef.current = false;
+    halfwayShownRef.current = false;
     session.restart();
     soundManager.playButton();
     const nextArrows = session.getRemainingArrows();
@@ -153,25 +248,34 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
     setMoves(0);
     setHearts(3);
     setCanUndo(false);
-    setElapsedSec(0);
+    setTimeLeft(timeLimitSec);
+    setFreeHintsLeft(3);
+    setFreeExtraTimeUsed(0);
+    setDummyAd(null);
     setPaused(false);
     setCompletionResult(null);
     sceneRef.current?.syncRemainingArrows(nextArrows);
   };
 
   const handleHint = () => {
-    const hintId = session.getHint(true);
-    if (!hintId) return;
-    soundManager.playHint();
-    haptics.tap();
-    const arrow = session.getRemainingArrows().find((a) => a.id === hintId);
-    if (arrow) {
-      sceneRef.current?.showHint(arrow);
-      showBanner('Highlighted a clear arrow!');
+    if (!boardPlayable || paused || dummyAd || completionResult || hearts <= 0 || timeLeft <= 0) return;
+    if (freeHintsLeft > 0) {
+      const hintId = session.getHint(true);
+      if (!hintId) return;
+      soundManager.playHint();
+      haptics.tap();
+      setFreeHintsLeft((c) => Math.max(0, c - 1));
+      const arrow = session.getRemainingArrows().find((a) => a.id === hintId);
+      if (arrow) {
+        sceneRef.current?.showHint(arrow);
+        showBanner('Highlighted a clear arrow!');
+      }
+    } else {
+      // > 3 hints requires watching a dummy ad
+      setDummyAd({ rewardType: 'hint', secondsLeft: 3 });
     }
   };
 
-  const chapter = CHAPTERS.find((c) => c.id === level.chapter) ?? CHAPTERS[0];
   const progressPct = Math.round(
     ((level.arrows.length - remainingArrows.length) / Math.max(1, level.arrows.length)) * 100
   );
@@ -182,8 +286,32 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  const timeUsedFormatted = formatTime(Math.max(1, timeLimitSec - timeLeft));
+  const timerUrgent = timeLeft <= 6 && timeLeft > 0;
+  const timerWarn = timeLeft > 6 && timeLeft <= 12;
+
   return (
-    <div className="screen-enter" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div className="screen-enter" style={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      {/* Screen-edge yellow/red urgency glow as countdown runs low */}
+      {boardPlayable && !completionResult && hearts > 0 && (timerWarn || timerUrgent) && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            pointerEvents: 'none',
+            zIndex: 30,
+            boxShadow: timerUrgent
+              ? 'inset 0 0 90px rgba(239, 68, 68, 0.58), inset 0 0 28px rgba(251, 113, 133, 0.45)'
+              : 'inset 0 0 75px rgba(251, 191, 36, 0.36)',
+            background: timerUrgent
+              ? 'radial-gradient(circle at 50% 50%, transparent 52%, rgba(239, 68, 68, 0.22) 100%)'
+              : 'radial-gradient(circle at 50% 50%, transparent 58%, rgba(251, 191, 36, 0.14) 100%)',
+            transition: 'all 0.35s ease',
+          }}
+        />
+      )}
+
       {/* Top HUD */}
       <div className="top-bar" style={{ paddingBottom: 8 }}>
         <button
@@ -198,24 +326,32 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
           <div className="font-display" style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.02em' }}>
             {isDailyChallenge ? 'Daily Challenge' : `Level ${level.id}`}
           </div>
-          <div style={{ fontSize: 11, fontWeight: 600, color: '#71717A' }}>
-            {isDailyChallenge ? 'Special Puzzle' : `${chapter.title} • ${level.difficulty}`}
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#A1A1AA' }}>
+            {isDailyChallenge ? 'Special Puzzle' : `${level.difficulty} • ${level.cols}×${level.rows}`}
           </div>
         </div>
 
         <div
           className="font-mono-num"
+          aria-label="Countdown timer"
           style={{
             padding: '6px 12px',
             borderRadius: 999,
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            background: '#0D0D11',
-            fontSize: 12,
+            border: `1px solid ${
+              timerUrgent
+                ? 'rgba(251, 113, 133, 0.7)'
+                : timerWarn
+                ? 'rgba(251, 191, 36, 0.5)'
+                : 'rgba(255, 255, 255, 0.14)'
+            }`,
+            background: timerUrgent ? 'rgba(251, 113, 133, 0.14)' : '#0D0D11',
+            fontSize: 13,
             fontWeight: 700,
-            color: '#FFFFFF',
+            color: timerUrgent ? '#FB7185' : timerWarn ? '#FBBF24' : '#FFFFFF',
+            transition: 'color 0.2s ease, border-color 0.2s ease',
           }}
         >
-          {formatTime(elapsedSec)}
+          {formatTime(timeLeft)}
         </div>
       </div>
 
@@ -254,7 +390,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       </div>
 
       {/* Toast Banner */}
-      <div style={{ height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+      <div style={{ height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         {statusBanner && (
           <div
             style={{
@@ -272,7 +408,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         )}
       </div>
 
-      {/* Phaser 3D Board (Colorful Arrows on Matte Black) */}
+      {/* Phaser 3D Board */}
       <div style={{ flex: 1, minHeight: 240, position: 'relative' }}>
         <PhaserGameView
           level={level}
@@ -281,6 +417,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
           skinId={save.activeSkinId}
           highQuality={save.settings.highQualityEffects}
           onArrowTap={handleArrowTap}
+          onBoardReady={() => setBoardPlayable(true)}
           sceneRef={sceneRef}
         />
       </div>
@@ -297,7 +434,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       >
         <button
           className="btn-3d btn-glass"
-          disabled={!canUndo}
+          disabled={!canUndo || !boardPlayable}
           onClick={handleUndo}
           style={{ padding: '12px 10px', fontSize: 13, minHeight: 48 }}
         >
@@ -307,15 +444,17 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
 
         <button
           className="btn-3d btn-amber"
+          disabled={!boardPlayable}
           onClick={handleHint}
           style={{ padding: '12px 10px', fontSize: 13, minHeight: 48 }}
         >
           <HintIcon size={17} />
-          <span>Hint</span>
+          <span>{freeHintsLeft > 0 ? `Hint (${freeHintsLeft})` : 'Hint (Ad)'}</span>
         </button>
 
         <button
           className="btn-3d btn-glass"
+          disabled={!boardPlayable}
           onClick={handleRestart}
           style={{ padding: '12px 10px', fontSize: 13, minHeight: 48 }}
         >
@@ -334,6 +473,99 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         />
       )}
 
+      {/* Dummy Ad Modal (for Hint > 3 or Extra Time > 2) */}
+      {dummyAd && (
+        <div className="modal-backdrop">
+          <div className="mono-panel modal-panel" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#FBBF24', letterSpacing: '0.18em' }}>
+              SPONSORED REWARD (DEMO AD)
+            </div>
+            <h2 className="font-display" style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>
+              {dummyAd.rewardType === 'hint' ? 'Unlocking +1 Free Hint' : 'Unlocking +20s Extra Time'}
+            </h2>
+            <p style={{ margin: 0, fontSize: 13, color: '#A1A1AA' }}>
+              Reward will be granted automatically in{' '}
+              <strong className="font-mono-num" style={{ color: '#FFFFFF' }}>{dummyAd.secondsLeft}s</strong>...
+            </p>
+            <div className="progress-track swoosh-loader-bar" style={{ width: '100%', height: 6 }}>
+              <div
+                className="progress-fill"
+                style={{
+                  width: `${((3 - dummyAd.secondsLeft) / 3) * 100}%`,
+                  background: '#FBBF24',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Time's Up / Level Failed Modal */}
+      {timeLeft <= 0 && !dummyAd && !completionResult && hearts > 0 && (
+        <div className="modal-backdrop">
+          <div className="mono-panel modal-panel" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 800,
+                color: '#FB7185',
+                letterSpacing: '0.18em',
+              }}
+            >
+              TIME&apos;S UP
+            </div>
+            <h2 className="font-display" style={{ margin: 0, fontSize: 25, fontWeight: 900 }}>
+              Need More Time?
+            </h2>
+            <p style={{ margin: 0, fontSize: 13, color: '#A1A1AA', lineHeight: 1.5 }}>
+              Countdown ended with{' '}
+              <strong className="font-mono-num" style={{ color: '#FFFFFF' }}>{remainingArrows.length}</strong>{' '}
+              arrows remaining.
+            </p>
+
+            {freeExtraTimeUsed < 2 ? (
+              <button
+                className="btn-3d btn-emerald"
+                onClick={() => {
+                  soundManager.playButton();
+                  haptics.tap();
+                  setFreeExtraTimeUsed((c) => c + 1);
+                  setTimeLeft(15);
+                  showBanner(`+15s Added (${2 - freeExtraTimeUsed - 1} free left)`);
+                }}
+                style={{ padding: '14px 16px', fontSize: 15, minHeight: 50 }}
+              >
+                +15s Extra Time ({2 - freeExtraTimeUsed} Free Left)
+              </button>
+            ) : (
+              <button
+                className="btn-3d btn-amber"
+                onClick={() => setDummyAd({ rewardType: 'time', secondsLeft: 3 })}
+                style={{ padding: '14px 16px', fontSize: 15, minHeight: 50 }}
+              >
+                Watch Ad for +20s Time
+              </button>
+            )}
+
+            <button
+              className="btn-3d btn-primary"
+              onClick={handleRestart}
+              style={{ padding: '13px 16px', fontSize: 15, minHeight: 48 }}
+            >
+              Retry Level
+            </button>
+            <button
+              className="btn-3d btn-glass"
+              onClick={onExitToMenu}
+              style={{ padding: '12px 16px', fontSize: 14, minHeight: 46 }}
+            >
+              Main Menu
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Out of Hearts Modal */}
       {hearts <= 0 && !completionResult && (
         <div className="modal-backdrop">
           <div className="mono-panel modal-panel" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -383,10 +615,15 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
           isDailyChallenge={isDailyChallenge}
           stars={completionResult.stars}
           coinsEarned={completionResult.coinsEarned}
+          unlockedAchievementTitle={completionResult.unlockedAchievementTitle}
           moves={moves}
-          timeFormatted={formatTime(elapsedSec)}
-          hasNextLevel={!isDailyChallenge && level.id < 500}
-          onNextLevel={onNextLevel}
+          timeFormatted={timeUsedFormatted}
+          hasNextLevel={!isDailyChallenge}
+          onNextLevel={() => {
+            if (nextTriggeredRef.current) return;
+            nextTriggeredRef.current = true;
+            onNextLevel();
+          }}
           onReplay={handleRestart}
           onMenu={onExitToMenu}
         />

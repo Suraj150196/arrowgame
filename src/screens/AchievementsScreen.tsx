@@ -59,6 +59,29 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
       </div>
 
       <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column' }}>
+        {(save.dynamicAchievements ?? []).length > 0 && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.16em', color: '#FBBF24', padding: '8px 4px' }}>
+              SPEED ACHIEVEMENTS
+            </div>
+            {(save.dynamicAchievements ?? []).map((dyn) => (
+              <div
+                key={dyn.id}
+                className="hairline-row"
+                style={{ cursor: 'default', padding: '14px 4px' }}
+              >
+                <div>
+                  <div className="font-display" style={{ fontSize: 15, fontWeight: 800, color: '#FFFFFF' }}>
+                    {dyn.title}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#71717A', marginTop: 2 }}>{dyn.description}</div>
+                </div>
+                <CheckBadgeIcon size={16} color="#34D399" />
+              </div>
+            ))}
+          </div>
+        )}
+
         {ACHIEVEMENTS.map((ach, idx) => {
           const prog = getAchievementProgress(save, ach.id);
           const completed = prog >= ach.target;

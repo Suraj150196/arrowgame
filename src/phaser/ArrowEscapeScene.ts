@@ -5,6 +5,7 @@ import { ArrowDef, LevelDef, MoveValidation } from '../engine/types';
 
 export interface SceneCallbacks {
   onArrowTap: (arrowId: string) => void;
+  onBoardAssembled?: () => void;
 }
 
 export class ArrowEscapeScene extends Phaser.Scene {
@@ -24,11 +25,27 @@ export class ArrowEscapeScene extends Phaser.Scene {
   private boardContainer!: Phaser.GameObjects.Container;
   private staticArrowsRT: Phaser.GameObjects.RenderTexture | null = null;
   private scratchG: Phaser.GameObjects.Graphics | null = null;
+  private sharedEmitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  private rtScale = 1.5;
   private hintTween: Phaser.Tweens.Tween | null = null;
   private hintGlow: Phaser.GameObjects.Graphics | null = null;
   private animatingArrows = new Set<string>();
   private particleTexReady = false;
   private isCreated = false;
+  private isAssembling = false;
+  private assemblyTimer: Phaser.Time.TimerEvent | null = null;
+
+  // Camera zoom & pan state
+  private isPinching = false;
+  private pinchStartDist = 0;
+  private pinchStartZoom = 1;
+  private dragPointerId: number | null = null;
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private dragMoved = false;
+  private camStartScrollX = 0;
+  private camStartScrollY = 0;
+  private lastEmptyTapAt = 0;
 
   constructor() {
     super({ key: 'ArrowEscapeScene' });
@@ -63,8 +80,21 @@ export class ArrowEscapeScene extends Phaser.Scene {
     }
   }
 
+  public getArrowViewportPercent(arrowId: string): { xPct: number; yPct: number } | null {
+    if (!this.isCreated || !this.scale.width || !this.scale.height) return null;
+    const arrow = this.remainingArrows.find((a) => a.id === arrowId);
+    if (!arrow || arrow.cells.length === 0) return null;
+    const head = arrow.cells[arrow.cells.length - 1];
+    const { cx, cy } = this.cellCenter(head.x, head.y);
+    return {
+      xPct: (cx / this.scale.width) * 100,
+      yPct: (cy / this.scale.height) * 100,
+    };
+  }
+
   public create() {
     this.isCreated = true;
+    this.input.addPointer(1); // Enable 2-finger pinch-to-zoom
     this.ensureParticleTexture();
     this.scale.on('resize', () => {
       if (this.level) this.rebuildBoard();
@@ -90,14 +120,15 @@ export class ArrowEscapeScene extends Phaser.Scene {
   private computeLayout() {
     const w = this.scale.width;
     const h = this.scale.height;
-    const padX = Math.max(12, w * 0.03);
-    const padY = Math.max(12, h * 0.03);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const padX = Math.max(12 * dpr, w * 0.03);
+    const padY = Math.max(12 * dpr, h * 0.03);
     const availW = w - padX * 2;
     const availH = h - padY * 2;
 
     this.cellSize = Math.max(
-      4,
-      Math.floor(Math.min(availW / this.level.cols, availH / this.level.rows, 76))
+      4 * dpr,
+      Math.floor(Math.min(availW / this.level.cols, availH / this.level.rows, 76 * dpr))
     );
     this.boardW = this.cellSize * this.level.cols;
     this.boardH = this.cellSize * this.level.rows;
@@ -106,22 +137,40 @@ export class ArrowEscapeScene extends Phaser.Scene {
   }
 
   private rebuildBoard() {
+    if (this.assemblyTimer) {
+      this.assemblyTimer.remove(false);
+      this.assemblyTimer = null;
+    }
+    this.isAssembling = true;
     this.children.removeAll(true);
     this.staticArrowsRT = null;
     if (this.scratchG) {
       this.scratchG.destroy();
       this.scratchG = null;
     }
+    this.sharedEmitter = null;
     this.animatingArrows.clear();
     this.clearHint();
 
     this.computeLayout();
 
+    const cam = this.cameras.main;
+    cam.setZoom(1);
+    cam.setScroll(0, 0);
+    this.isPinching = false;
+    this.dragPointerId = null;
+
     this.boardContainer = this.add.container(0, 0);
 
-    // Bake dot-grid & obstacles into a single static RenderTexture for zero per-frame overhead
-    const bgRT = this.add.renderTexture(0, 0, this.scale.width, this.scale.height).setOrigin(0, 0);
+    // Bake dot-grid & obstacles into a supersampled RenderTexture (1 draw call per frame!)
+    const maxRtDim = 2048;
+    this.rtScale = Math.min(1.75, maxRtDim / Math.max(1, this.scale.width, this.scale.height));
+    const rtW = Math.round(this.scale.width * this.rtScale);
+    const rtH = Math.round(this.scale.height * this.rtScale);
+
+    const bgRT = this.add.renderTexture(0, 0, rtW, rtH).setOrigin(0, 0).setScale(1 / this.rtScale);
     const gridG = this.make.graphics({ x: 0, y: 0 });
+    gridG.setScale(this.rtScale);
 
     const dotRadius = Math.max(0.85, this.cellSize * 0.08);
     gridG.fillStyle(0x64748b, 0.42);
@@ -158,23 +207,111 @@ export class ArrowEscapeScene extends Phaser.Scene {
     gridG.destroy();
     this.boardContainer.add(bgRT);
 
-    // Single GPU-cached RenderTexture for all idle arrows (1 draw call per frame regardless of arrow count!)
+    // Single supersampled RenderTexture for all idle arrows (locked 60fps during zoom/pan!)
     this.staticArrowsRT = this.add
-      .renderTexture(0, 0, this.scale.width, this.scale.height)
-      .setOrigin(0, 0);
+      .renderTexture(0, 0, rtW, rtH)
+      .setOrigin(0, 0)
+      .setScale(1 / this.rtScale);
     this.boardContainer.add(this.staticArrowsRT);
     this.scratchG = this.make.graphics({ x: 0, y: 0 });
+    this.scratchG.setScale(this.rtScale);
 
-    // Single board-level pointerdown handler resolving taps to the exact nearest arrow cell
+    if (this.particleTexReady) {
+      this.sharedEmitter = this.add.particles(0, 0, 'spark', {
+        speed: { min: 45, max: 170 },
+        scale: { start: 0.4, end: 0 },
+        alpha: { start: 0.95, end: 0 },
+        lifespan: 300,
+        emitting: false,
+      });
+    }
+
+    // Pinch-to-zoom, drag-to-pan, mouse-wheel zoom, and world-space tap resolution
     this.input.off('pointerdown');
+    this.input.off('pointermove');
+    this.input.off('pointerup');
+    this.input.off('wheel');
+
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (this.remainingArrows.length === 0) return;
-      const gx = (pointer.x - this.boardX) / this.cellSize - 0.5;
-      const gy = (pointer.y - this.boardY) / this.cellSize - 0.5;
+      const p1 = this.input.pointer1;
+      const p2 = this.input.pointer2;
+      if (p1.isDown && p2.isDown) {
+        this.isPinching = true;
+        this.dragPointerId = null;
+        this.dragMoved = true;
+        this.pinchStartDist = Phaser.Math.Distance.Between(p1.x, p1.y, p2.x, p2.y);
+        this.pinchStartZoom = this.cameras.main.zoom;
+        return;
+      }
+
+      this.isPinching = false;
+      this.dragPointerId = pointer.id;
+      this.dragStartX = pointer.x;
+      this.dragStartY = pointer.y;
+      this.camStartScrollX = this.cameras.main.scrollX;
+      this.camStartScrollY = this.cameras.main.scrollY;
+      this.dragMoved = false;
+    });
+
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      const cam = this.cameras.main;
+      const p1 = this.input.pointer1;
+      const p2 = this.input.pointer2;
+
+      if (this.isPinching && p1.isDown && p2.isDown) {
+        const dist = Phaser.Math.Distance.Between(p1.x, p1.y, p2.x, p2.y);
+        if (this.pinchStartDist > 10) {
+          const nextZoom = Phaser.Math.Clamp(
+            this.pinchStartZoom * (dist / this.pinchStartDist),
+            0.75,
+            4.0
+          );
+          cam.setZoom(nextZoom);
+          this.clampCameraScroll(cam);
+        }
+        return;
+      }
+
+      if (!this.isPinching && pointer.isDown && pointer.id === this.dragPointerId) {
+        const dx = pointer.x - this.dragStartX;
+        const dy = pointer.y - this.dragStartY;
+        if (!this.dragMoved && dx * dx + dy * dy > 81) {
+          this.dragMoved = true;
+        }
+        if (this.dragMoved) {
+          cam.scrollX = this.camStartScrollX - dx / cam.zoom;
+          cam.scrollY = this.camStartScrollY - dy / cam.zoom;
+          this.clampCameraScroll(cam);
+        }
+      }
+    });
+
+    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      const p1 = this.input.pointer1;
+      const p2 = this.input.pointer2;
+
+      if (this.isPinching) {
+        if (!p1.isDown && !p2.isDown) {
+          this.isPinching = false;
+          this.dragPointerId = null;
+        }
+        return;
+      }
+
+      if (this.isAssembling || this.remainingArrows.length === 0) return;
+      if (pointer.id !== this.dragPointerId) return;
+      const wasDrag = this.dragMoved;
+      this.dragPointerId = null;
+      if (wasDrag) return;
+
+      const cam = this.cameras.main;
+      const worldPt = cam.getWorldPoint(pointer.x, pointer.y);
+      const gx = (worldPt.x - this.boardX) / this.cellSize - 0.5;
+      const gy = (worldPt.y - this.boardY) / this.cellSize - 0.5;
 
       let bestArrowId: string | null = null;
       let bestDistSq = Infinity;
-      const maxCellRadius = Math.max(0.85, 10 / this.cellSize);
+      const maxCellRadius = Math.max(0.85, 10 / (this.cellSize * cam.zoom));
 
       for (const arrow of this.remainingArrows) {
         if (this.animatingArrows.has(arrow.id)) continue;
@@ -191,10 +328,86 @@ export class ArrowEscapeScene extends Phaser.Scene {
 
       if (bestArrowId) {
         this.callbacks?.onArrowTap(bestArrowId);
+      } else {
+        const now = performance.now();
+        if (now - this.lastEmptyTapAt < 300 && (Math.abs(cam.zoom - 1) > 0.05 || cam.scrollX !== 0 || cam.scrollY !== 0)) {
+          cam.setZoom(1);
+          cam.setScroll(0, 0);
+        }
+        this.lastEmptyTapAt = now;
       }
     });
 
-    this.redrawStaticArrows();
+    this.input.on(
+      'wheel',
+      (
+        _pointer: Phaser.Input.Pointer,
+        _currentlyOver: Phaser.GameObjects.GameObject[],
+        _deltaX: number,
+        deltaY: number
+      ) => {
+        const cam = this.cameras.main;
+        const nextZoom = Phaser.Math.Clamp(cam.zoom - deltaY * 0.0012, 0.75, 4.0);
+        cam.setZoom(nextZoom);
+        this.clampCameraScroll(cam);
+      }
+    );
+
+    this.animateBoardAssembly();
+  }
+
+  private animateBoardAssembly() {
+    if (!this.staticArrowsRT || !this.scratchG) {
+      this.isAssembling = false;
+      this.callbacks?.onBoardAssembled?.();
+      return;
+    }
+
+    const total = this.remainingArrows.length;
+    if (total === 0) {
+      this.isAssembling = false;
+      this.callbacks?.onBoardAssembled?.();
+      return;
+    }
+
+    this.staticArrowsRT.clear();
+    let drawnCount = 0;
+    const steps = 18;
+    const batchSize = Math.max(1, Math.ceil(total / steps));
+
+    this.assemblyTimer = this.time.addEvent({
+      delay: 32,
+      repeat: steps,
+      callback: () => {
+        if (!this.staticArrowsRT || !this.scratchG) return;
+        const nextCount = Math.min(total, drawnCount + batchSize);
+        this.scratchG.clear();
+        for (let i = drawnCount; i < nextCount; i++) {
+          const arrow = this.remainingArrows[i];
+          const palette = this.skin.palette[arrow.colorIndex % this.skin.palette.length];
+          const points = this.getArrowBodyPoints(arrow);
+          this.drawThinTubeArrow(this.scratchG, points, arrow.direction, palette, 1);
+        }
+        this.staticArrowsRT.draw(this.scratchG);
+        drawnCount = nextCount;
+
+        if (drawnCount >= total) {
+          if (this.assemblyTimer) {
+            this.assemblyTimer.remove(false);
+            this.assemblyTimer = null;
+          }
+          this.isAssembling = false;
+          this.callbacks?.onBoardAssembled?.();
+        }
+      },
+    });
+  }
+
+  private clampCameraScroll(cam: Phaser.Cameras.Scene2D.Camera) {
+    const maxX = Math.max(60, this.boardW * 0.48);
+    const maxY = Math.max(60, this.boardH * 0.48);
+    cam.scrollX = Phaser.Math.Clamp(cam.scrollX, -maxX, maxX);
+    cam.scrollY = Phaser.Math.Clamp(cam.scrollY, -maxY, maxY);
   }
 
   private redrawStaticArrows() {
@@ -247,7 +460,8 @@ export class ArrowEscapeScene extends Phaser.Scene {
     points: Array<{ x: number; y: number }>,
     direction: ArrowDef['direction'],
     palette: { main: number; highlight: number; shadow: number; glow: number },
-    alpha = 1
+    alpha = 1,
+    fast = false
   ) {
     if (points.length < 2) return;
     const stickThickness = Math.max(2.2, Math.min(7, this.cellSize * 0.28));
@@ -301,8 +515,10 @@ export class ArrowEscapeScene extends Phaser.Scene {
       );
     };
 
-    renderPass(0, 2.5, 0x000000, 0.4, 1.15);
-    renderPass(0, 0.5, palette.shadow, 1, 1.18);
+    if (!fast) {
+      renderPass(0, 2.5, 0x000000, 0.4, 1.15);
+      renderPass(0, 0.5, palette.shadow, 1, 1.18);
+    }
     renderPass(0, 0, palette.main, 1, 0.94);
     renderPass(-0.6, -1, palette.highlight, 0.72, 0.34);
   }
@@ -369,15 +585,16 @@ export class ArrowEscapeScene extends Phaser.Scene {
     const animG = this.add.graphics();
     this.boardContainer.add(animG);
 
-    const speedPxPerSec = 360;
-    const durationMs = Math.round(Math.min(1400, Math.max(500, (exitDistance / speedPxPerSec) * 1000)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const speedPxPerSec = 580 * dpr;
+    const durationMs = Math.round(Math.min(650, Math.max(260, (exitDistance / speedPxPerSec) * 1000)));
 
     const state = { dist: 0 };
     this.tweens.add({
       targets: state,
       dist: exitDistance,
       duration: durationMs,
-      ease: 'Sine.easeInOut',
+      ease: 'Cubic.easeIn',
       onUpdate: () => {
         animG.clear();
         const sliced = this.slicePolyline(fullPath, state.dist, state.dist + bodyLength);
@@ -385,7 +602,7 @@ export class ArrowEscapeScene extends Phaser.Scene {
           state.dist > exitDistance * 0.85
             ? Math.max(0, 1 - (state.dist - exitDistance * 0.85) / (exitDistance * 0.15))
             : 1;
-        this.drawThinTubeArrow(animG, sliced, arrow.direction, palette, fade);
+        this.drawThinTubeArrow(animG, sliced, arrow.direction, palette, fade, true);
       },
       onComplete: () => {
         animG.destroy();
@@ -466,16 +683,8 @@ export class ArrowEscapeScene extends Phaser.Scene {
   }
 
   private spawnParticles(x: number, y: number, color: number, count: number) {
-    if (!this.particleTexReady) return;
-    const emitter = this.add.particles(x, y, 'spark', {
-      speed: { min: 40, max: 160 },
-      scale: { start: 0.35, end: 0 },
-      alpha: { start: 0.95, end: 0 },
-      lifespan: 340,
-      tint: color,
-      emitting: false,
-    });
-    emitter.explode(count);
-    this.time.delayedCall(400, () => emitter.destroy());
+    if (!this.sharedEmitter) return;
+    this.sharedEmitter.setParticleTint(color);
+    this.sharedEmitter.explode(count, x, y);
   }
 }

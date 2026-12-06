@@ -109,6 +109,19 @@ class SoundManager {
     });
   }
 
+  public playTick(urgency: number) {
+    const clamped = Math.max(0, Math.min(1, urgency));
+    const vol = 0.24 + clamped * 0.42;
+    const freq = 880 + clamped * 460;
+    this.playTone(freq, 0.075, 'triangle', vol, freq * 0.72);
+    this.playTone(freq * 1.5, 0.045, 'square', vol * 0.38, freq, 0.005);
+  }
+
+  public playBuzzer() {
+    this.playTone(165, 0.65, 'sawtooth', 0.42, 115);
+    this.playTone(173, 0.65, 'square', 0.3, 120, 0.02);
+  }
+
   public startMusic() {
     if (!this.musicEnabled || typeof window === 'undefined' || this.musicTimer !== null) return;
     // Gentle pentatonic ambient pad pulse every 1.4s

@@ -1,16 +1,14 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { haptics } from './audio/haptics';
 import { soundManager } from './audio/soundManager';
 import { BOARD_THEMES } from './data/themes';
-import levelsData from './data/levels.json';
+import { generateProceduralLevel } from './engine/levelGenerator';
 import { LevelDef } from './engine/types';
 import { AppScreen, MainMenuScreen } from './screens/MainMenuScreen';
 import { SplashScreen } from './screens/SplashScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
-import { ChapterSelectScreen } from './screens/ChapterSelectScreen';
-import { LevelSelectScreen } from './screens/LevelSelectScreen';
 import { GameplayScreen } from './screens/GameplayScreen';
 import { DailyChallengeScreen } from './screens/DailyChallengeScreen';
 import { RewardsScreen } from './screens/RewardsScreen';
@@ -30,14 +28,13 @@ import {
   resetSaveData,
 } from './storage/db';
 
-const ALL_LEVELS = levelsData as LevelDef[];
-
 export const App: React.FC = () => {
   const [save, setSave] = useState<PlayerSaveData | null>(null);
   const [screen, setScreen] = useState<AppScreen>('splash');
-  const [selectedChapter, setSelectedChapter] = useState(1);
   const [activeLevelId, setActiveLevelId] = useState(1);
   const [isDailyMode, setIsDailyMode] = useState(false);
+  const levelCacheRef = useRef<Map<number, LevelDef>>(new Map());
+  const seenSignaturesRef = useRef<Set<string>>(new Set());
 
   // Load IndexedDB save on mount
   useEffect(() => {
@@ -66,10 +63,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     const backSub = CapApp.addListener('backButton', () => {
       setScreen((curr) => {
-        if (curr === 'gameplay') return isDailyMode ? 'daily' : 'levels';
-        if (curr === 'levels') return 'chapters';
+        if (curr === 'gameplay') return isDailyMode ? 'daily' : 'menu';
         if (
-          curr === 'chapters' ||
           curr === 'daily' ||
           curr === 'rewards' ||
           curr === 'achievements' ||
@@ -102,8 +97,13 @@ export const App: React.FC = () => {
   const activeTheme =
     BOARD_THEMES.find((t) => t.id === save?.activeThemeId) ?? BOARD_THEMES[0];
 
-  const activeLevel =
-    ALL_LEVELS.find((l) => l.id === activeLevelId) ?? ALL_LEVELS[0];
+  const activeLevel = useMemo(() => {
+    const cached = levelCacheRef.current.get(activeLevelId);
+    if (cached) return cached;
+    const generated = generateProceduralLevel(activeLevelId, seenSignaturesRef.current);
+    levelCacheRef.current.set(activeLevelId, generated);
+    return generated;
+  }, [activeLevelId]);
 
   const handleSplashReady = useCallback(() => {
     if (!save) return;
@@ -138,7 +138,7 @@ export const App: React.FC = () => {
           <OnboardingScreen
             onComplete={() => {
               updateSave((s) => ({ ...s, onboardingCompleted: true }));
-              setScreen('menu');
+              handleStartLevel(save.currentLevel, false);
             }}
           />
         )}
@@ -148,26 +148,6 @@ export const App: React.FC = () => {
             save={save}
             onContinueGame={() => handleStartLevel(save.currentLevel, false)}
             onNavigate={(next) => setScreen(next)}
-          />
-        )}
-
-        {save && screen === 'chapters' && (
-          <ChapterSelectScreen
-            save={save}
-            onSelectChapter={(ch) => {
-              setSelectedChapter(ch);
-              setScreen('levels');
-            }}
-            onBack={() => setScreen('menu')}
-          />
-        )}
-
-        {save && screen === 'levels' && (
-          <LevelSelectScreen
-            chapterId={selectedChapter}
-            save={save}
-            onSelectLevel={(id) => handleStartLevel(id, false)}
-            onBack={() => setScreen('chapters')}
           />
         )}
 
@@ -189,13 +169,14 @@ export const App: React.FC = () => {
               });
               return ok;
             }}
-            onLevelCompleted={({ stars, timeSec, moves, arrowsCleared }) => {
-              let earned = 0;
+            onLevelCompleted={({ stars, timeSec, timeLeftSec, moves, arrowsCleared }) => {
+              let earned = 5;
+              let unlockedAchievementTitle: string | null = null;
               updateSave((s) => {
                 if (isDailyMode) {
                   const today = getTodayDateStr();
                   const firstDailyToday = !s.completedDailyDates.includes(today);
-                  earned = firstDailyToday ? 75 : 15;
+                  earned = 5;
                   return {
                     ...s,
                     coins: s.coins + earned,
@@ -225,16 +206,17 @@ export const App: React.FC = () => {
                   stars,
                   timeSec,
                   moves,
-                  arrowsCleared
+                  arrowsCleared,
+                  timeLeftSec
                 );
                 earned = res.coinsEarned;
+                unlockedAchievementTitle = res.unlockedSpeedAchievement?.title ?? null;
                 return res.updated;
               });
-              return earned;
+              return { coinsEarned: earned, unlockedAchievementTitle };
             }}
             onNextLevel={() => {
-              const nextId = Math.min(500, activeLevel.id + 1);
-              setActiveLevelId(nextId);
+              setActiveLevelId((curr) => curr + 1);
             }}
             onExitToMenu={() => setScreen('menu')}
           />

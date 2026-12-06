@@ -30,6 +30,13 @@ export interface ActivityLogEntry {
   timestamp: number;
 }
 
+export interface DynamicAchievement {
+  id: string;
+  title: string;
+  description: string;
+  unlockedAt: number;
+}
+
 export interface PlayerSaveData {
   version: number;
   onboardingCompleted: boolean;
@@ -47,6 +54,7 @@ export interface PlayerSaveData {
   dailyLoginStreak: number;
   completedDailyDates: string[];
   activityLog: ActivityLogEntry[];
+  dynamicAchievements: DynamicAchievement[];
   settings: PlayerSettings;
   stats: PlayerStats;
 }
@@ -74,6 +82,7 @@ export function createDefaultSaveData(): PlayerSaveData {
     dailyLoginStreak: 0,
     completedDailyDates: [],
     activityLog: [],
+    dynamicAchievements: [],
     settings: {
       soundEnabled: true,
       musicEnabled: true,
@@ -119,7 +128,7 @@ export async function loadSaveData(): Promise<PlayerSaveData> {
         if (req.result) {
           const merged: PlayerSaveData = { ...createDefaultSaveData(), ...req.result };
           let sequentialMax = 1;
-          while (sequentialMax < 500 && merged.levelProgress[sequentialMax]?.completed) {
+          while (merged.levelProgress[sequentialMax]?.completed) {
             sequentialMax++;
           }
           merged.highestUnlockedLevel = sequentialMax;
@@ -201,8 +210,14 @@ export function recordLevelCompletion(
   stars: 1 | 2 | 3,
   timeSec: number,
   moves: number,
-  arrowsCleared: number
-): { updated: PlayerSaveData; coinsEarned: number; newlyCompleted: boolean } {
+  arrowsCleared: number,
+  timeLeftSec = 0
+): {
+  updated: PlayerSaveData;
+  coinsEarned: number;
+  newlyCompleted: boolean;
+  unlockedSpeedAchievement: DynamicAchievement | null;
+} {
   const prev = save.levelProgress[levelId];
   const newlyCompleted = !prev?.completed;
 
@@ -210,7 +225,7 @@ export function recordLevelCompletion(
   const bestTimeSec = prev ? Math.min(prev.bestTimeSec, timeSec) : timeSec;
   const bestMoves = prev ? Math.min(prev.bestMoves, moves) : moves;
 
-  const coinsEarned = newlyCompleted ? 15 + stars * 10 : stars > (prev?.stars ?? 0) ? 10 : 5;
+  const coinsEarned = 5;
 
   const nextProgress = {
     ...save.levelProgress,
@@ -225,18 +240,45 @@ export function recordLevelCompletion(
 
   const perfectLevels = Object.values(nextProgress).filter((p) => p.stars === 3).length;
 
+  let unlockedSpeedAchievement: DynamicAchievement | null = null;
+  const existingDyn = save.dynamicAchievements ?? [];
+  let nextDyn = existingDyn;
+  let nextLog = appendActivityLog(save.activityLog, {
+    type: 'level',
+    title: `Level ${levelId} Cleared`,
+    detail: `${stars}/3 Stars • ${moves} moves • ${timeSec}s`,
+    coinsDelta: coinsEarned,
+  });
+
+  if (timeLeftSec >= 10) {
+    const tierId = timeLeftSec >= 15 ? `speed_15_lv_${levelId}` : `speed_10_lv_${levelId}`;
+    if (!existingDyn.some((a) => a.id === tierId)) {
+      unlockedSpeedAchievement = {
+        id: tierId,
+        title:
+          timeLeftSec >= 15
+            ? `⚡ Lightning Flash • Lv ${levelId}`
+            : `⏱️ Speed Tactician • Lv ${levelId}`,
+        description: `Solved Level ${levelId} with ${timeLeftSec}s remaining!`,
+        unlockedAt: Date.now(),
+      };
+      nextDyn = [unlockedSpeedAchievement, ...existingDyn];
+      nextLog = appendActivityLog(nextLog, {
+        type: 'achievement',
+        title: unlockedSpeedAchievement.title,
+        detail: unlockedSpeedAchievement.description,
+      });
+    }
+  }
+
   const updated: PlayerSaveData = {
     ...save,
-    highestUnlockedLevel: Math.min(500, Math.max(save.highestUnlockedLevel, levelId + 1)),
-    currentLevel: Math.min(500, levelId + 1),
+    highestUnlockedLevel: Math.max(save.highestUnlockedLevel, levelId + 1),
+    currentLevel: levelId + 1,
     coins: save.coins + coinsEarned,
     levelProgress: nextProgress,
-    activityLog: appendActivityLog(save.activityLog, {
-      type: 'level',
-      title: `Level ${levelId} Cleared`,
-      detail: `${stars}/3 Stars • ${moves} moves • ${timeSec}s`,
-      coinsDelta: coinsEarned,
-    }),
+    activityLog: nextLog,
+    dynamicAchievements: nextDyn,
     stats: {
       ...save.stats,
       totalMoves: save.stats.totalMoves + moves,
@@ -246,5 +288,5 @@ export function recordLevelCompletion(
     },
   };
 
-  return { updated, coinsEarned, newlyCompleted };
+  return { updated, coinsEarned, newlyCompleted, unlockedSpeedAchievement };
 }

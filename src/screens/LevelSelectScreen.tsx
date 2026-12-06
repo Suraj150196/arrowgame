@@ -1,6 +1,6 @@
 import React from 'react';
 import { CHAPTERS } from '../data/chapters';
-import { getChapterCompletedCount, PlayerSaveData } from '../storage/db';
+import { PlayerSaveData } from '../storage/db';
 import { BackIcon, LockIcon, StarIcon } from '../components/Icons';
 
 interface LevelSelectScreenProps {
@@ -17,8 +17,6 @@ export const LevelSelectScreen: React.FC<LevelSelectScreenProps> = ({
   onBack,
 }) => {
   const chapter = CHAPTERS.find((c) => c.id === chapterId) ?? CHAPTERS[0];
-  const chapterUnlocked =
-    chapter.id === 1 || getChapterCompletedCount(save, chapter.id - 1) === 100;
   const levelIds = Array.from({ length: 100 }, (_, i) => chapter.startLevel + i);
 
   return (
@@ -46,14 +44,14 @@ export const LevelSelectScreen: React.FC<LevelSelectScreenProps> = ({
         >
           {levelIds.map((id) => {
             const prog = save.levelProgress[id];
-            const unlocked = chapterUnlocked && id <= save.highestUnlockedLevel;
+            const unlocked = true;
             const isCurrent = id === save.currentLevel;
 
             return (
               <button
                 key={id}
-                disabled={!unlocked}
-                onClick={() => unlocked && onSelectLevel(id)}
+                disabled={false}
+                onClick={() => onSelectLevel(id)}
                 style={{
                   minHeight: 60,
                   padding: '10px 6px',

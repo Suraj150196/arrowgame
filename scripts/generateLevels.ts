@@ -71,19 +71,19 @@ function getSpecForLevel(levelId: number): ChapterSpec {
     maxCols: gridSize,
     minRows: gridSize,
     maxRows: gridSize,
-    minArrows: Math.round((gridSize * gridSize) / 16),
-    maxArrows: Math.round((gridSize * gridSize) / 10),
-    minLen: 5 + Math.floor(globalProg * 4),
-    maxLen: Math.round(12 + globalProg * 14 + Math.min(10, levelId)),
+    minArrows: Math.round((gridSize * gridSize) / 14),
+    maxArrows: Math.round((gridSize * gridSize) / 9),
+    minLen: 6 + Math.floor(globalProg * 5),
+    maxLen: Math.round(18 + globalProg * 20 + Math.min(14, levelId)),
     minObstacles: minObs,
     maxObstacles: minObs,
   };
 }
 
 /**
- * Grows a winding, multi-bend snake tube backward from `head`.
- * Ensures the neck cell is `head - direction` so the arrowhead points cleanly,
- * and never crosses its own forward exit ray.
+ * Grows an intertwined, sleek corridor-hugging tube backward from `head`.
+ * Uses straight-run momentum + adjacency hugging so arrows nest and wrap
+ * tightly around each other in clean L/U/spiral corridors without 1-cell stairs.
  */
 function growWindingTube(
   head: Point,
@@ -114,10 +114,11 @@ function growWindingTube(
   const headToTail: Point[] = [head, neck];
   const used = new Set<string>([pointKey(head), pointKey(neck)]);
   let prevDelta: Point = { x: -vec.x, y: -vec.y };
+  let straightRun = 1;
 
   while (headToTail.length < targetLen) {
     const curr = headToTail[headToTail.length - 1];
-    const neighbors: Array<{ pt: Point; delta: Point; weight: number }> = [];
+    const neighbors: Array<{ pt: Point; delta: Point; isTurn: boolean; weight: number }> = [];
 
     for (const d of ALL_DIRECTIONS) {
       const dv = DIRECTION_VECTORS[d];
@@ -126,14 +127,36 @@ function growWindingTube(
       if (!isInsideBoard(next, cols, rows)) continue;
       if (occupied.has(k) || used.has(k) || selfRay.has(k)) continue;
 
-      // Prefer bends (perpendicular turns) to create U/S/zig-zag tubes like Arrow Glide!
       const isTurn = dv.x !== prevDelta.x || dv.y !== prevDelta.y;
-      neighbors.push({ pt: next, delta: dv, weight: isTurn ? 3 : 1 });
+      // Momentum: favor straight segments of 2..5 cells, then allow crisp 90° turns
+      let baseW: number;
+      if (!isTurn) {
+        baseW = straightRun < 2 ? 14 : straightRun < 5 ? 6 : 2;
+      } else {
+        baseW = straightRun < 2 ? 0.35 : 2.2;
+      }
+
+      // Intertwine & nest bonus: strongly hug existing arrows and board edges
+      let adjHug = 0;
+      for (const ad of ALL_DIRECTIONS) {
+        const av = DIRECTION_VECTORS[ad];
+        const ax = next.x + av.x;
+        const ay = next.y + av.y;
+        if (!isInsideBoard({ x: ax, y: ay }, cols, rows)) {
+          adjHug += 0.8;
+        } else if (occupied.has(`${ax},${ay}`)) {
+          adjHug += 2.2;
+        } else if (used.has(`${ax},${ay}`) && (ax !== curr.x || ay !== curr.y)) {
+          // Self-coiling bonus: encourages tight U-bends and nested spirals
+          adjHug += 1.4;
+        }
+      }
+
+      neighbors.push({ pt: next, delta: dv, isTurn, weight: baseW * (1 + adjHug * 1.8) });
     }
 
     if (neighbors.length === 0) break;
 
-    // Weighted random pick
     const totalW = neighbors.reduce((sum, n) => sum + n.weight, 0);
     let r = rng() * totalW;
     let chosen = neighbors[0];
@@ -147,6 +170,7 @@ function growWindingTube(
 
     headToTail.push(chosen.pt);
     used.add(pointKey(chosen.pt));
+    straightRun = chosen.isTurn ? 1 : straightRun + 1;
     prevDelta = chosen.delta;
   }
 
@@ -212,10 +236,10 @@ function generateSingleLevel(
       let bestArrow: ArrowDef | null = null;
       let bestScore = -1;
 
-      const candidateTries = 14;
+      const candidateTries = 8;
       let tried = 0;
       let guard = 0;
-      while (tried < candidateTries && guard < 45 && emptyPool.length > 0) {
+      while (tried < candidateTries && guard < 24 && emptyPool.length > 0) {
         guard++;
         const idx = Math.floor(rng() * emptyPool.length);
         const head = emptyPool[idx];
@@ -276,7 +300,7 @@ function generateSingleLevel(
       }
     }
 
-    // Dense Gap-Filler Pass (1 fast pass): fill remaining empty pockets
+    // Dense Fast Gap-Filler: fill remaining pockets across the full grid in 1 pass
     const remainingEmpty = emptyPool.filter((p) => !occupied.has(pointKey(p)));
     for (let k = remainingEmpty.length - 1; k > 0; k--) {
       const j = Math.floor(rng() * (k + 1));
@@ -285,7 +309,7 @@ function generateSingleLevel(
 
     let gapChecked = 0;
     for (const head of remainingEmpty) {
-      if (gapChecked++ > 280) break;
+      if (gapChecked++ > 650) break;
       if (occupied.has(pointKey(head))) continue;
       const dirs = [...ALL_DIRECTIONS];
       for (let k = dirs.length - 1; k > 0; k--) {
@@ -294,7 +318,7 @@ function generateSingleLevel(
       }
 
       for (const direction of dirs) {
-        const targetLen = randInt(rng, 3, spec.maxLen);
+        const targetLen = randInt(rng, 4, spec.maxLen);
         const cells = growWindingTube(head, direction, targetLen, cols, rows, occupied, rng);
         if (!cells) continue;
 
@@ -316,7 +340,7 @@ function generateSingleLevel(
       }
     }
 
-    const minRequired = Math.max(4, Math.floor(spec.minArrows * 0.5));
+    const minRequired = Math.max(4, Math.floor(spec.minArrows * 0.45));
     if (placedArrows.length < minRequired) continue;
 
     // Shuffle arrow IDs/order

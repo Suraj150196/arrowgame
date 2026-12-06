@@ -14,15 +14,25 @@ export interface ArrowDef {
   colorIndex: number;
 }
 
-export type DifficultyTier = 'Beginner' | 'Easy' | 'Medium' | 'Hard' | 'Expert';
+export type DifficultyTier =
+  | 'Beginner'
+  | 'Easy'
+  | 'Normal'
+  | 'Medium'
+  | 'Hard'
+  | 'Very Hard'
+  | 'Expert'
+  | 'Master'
+  | 'Extreme';
 
 export interface LevelDef {
-  id: number; // 1..500
-  chapter: number; // 1..5
+  id: number; // 1..Infinity
+  chapter: number; // 1..5+
   difficulty: DifficultyTier;
   cols: number;
   rows: number;
   parMoves: number;
+  timeLimitSec?: number;
   arrows: ArrowDef[];
   obstacles: Point[];
 }

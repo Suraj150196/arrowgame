@@ -1,11 +1,11 @@
 import React from 'react';
-import { CHAPTERS } from '../data/chapters';
 import {
   getCompletedLevelCount,
   getTodayDateStr,
   getTotalStarsCount,
   PlayerSaveData,
 } from '../storage/db';
+import { getDifficultyForLevel } from '../engine/levelGenerator';
 import { Button } from '../components/Button';
 import {
   BrandLogo,
@@ -15,7 +15,6 @@ import {
   CoinIcon,
   GiftRewardIcon,
   GuideBookIcon,
-  MapChaptersIcon,
   PaletteShopIcon,
   PlayIcon,
   ProfileIcon,
@@ -28,8 +27,6 @@ export type AppScreen =
   | 'splash'
   | 'onboarding'
   | 'menu'
-  | 'chapters'
-  | 'levels'
   | 'gameplay'
   | 'daily'
   | 'rewards'
@@ -53,10 +50,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
 }) => {
   const completedCount = getCompletedLevelCount(save);
   const totalStars = getTotalStarsCount(save);
-  const currentChapter =
-    CHAPTERS.find(
-      (c) => save.currentLevel >= c.startLevel && save.currentLevel <= c.endLevel
-    ) ?? CHAPTERS[0];
+  const currentDifficulty = getDifficultyForLevel(save.currentLevel);
 
   const today = getTodayDateStr();
   const dailyDone = save.completedDailyDates.includes(today);
@@ -113,15 +107,15 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             style={{
               fontSize: 11,
               fontWeight: 700,
-              letterSpacing: '0.14em',
               color: '#A1A1AA',
+              letterSpacing: '0.14em',
               textTransform: 'uppercase',
             }}
           >
-            Chapter {currentChapter.id} • {currentChapter.title}
+            INFINITE MODE • {currentDifficulty}
           </span>
           <span className="font-mono-num" style={{ fontSize: 12, color: '#A1A1AA', fontWeight: 700 }}>
-            {completedCount}/500
+            {completedCount} Cleared
           </span>
         </div>
 
@@ -130,12 +124,12 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             Level {save.currentLevel}
           </div>
           <span style={{ fontSize: 12, fontWeight: 700, color: '#71717A', letterSpacing: '0.04em' }}>
-            {currentChapter.difficulty}
+            {currentDifficulty}
           </span>
         </div>
 
         <div className="progress-track" style={{ marginBottom: 18 }}>
-          <div className="progress-fill" style={{ width: `${(completedCount / 500) * 100}%` }} />
+          <div className="progress-fill" style={{ width: `${Math.min(100, ((completedCount % 10) || (completedCount > 0 ? 10 : 0)) * 10)}%` }} />
         </div>
 
         <Button fullWidth size="lg" variant="primary" onClick={onContinueGame}>
@@ -146,17 +140,6 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
 
       {/* Open-Air Hairline Navigation List (No boxes everywhere) */}
       <div className="stagger-item" style={{ animationDelay: '0.05s' }}>
-        <button className="hairline-row" onClick={() => onNavigate('chapters')}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <MapChaptersIcon size={21} color="#38BDF8" />
-            <div>
-              <div className="font-display" style={{ fontSize: 15, fontWeight: 700 }}>Chapters</div>
-              <div style={{ fontSize: 12, color: '#71717A' }}>500 puzzles across 5 tiers</div>
-            </div>
-          </div>
-          <span className="font-mono-num" style={{ fontSize: 12, color: '#A1A1AA' }}>{completedCount}/500</span>
-        </button>
-
         <button className="hairline-row" onClick={() => onNavigate('daily')}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             {dailyDone ? <CheckBadgeIcon size={21} color="#34D399" /> : <CalendarDailyIcon size={21} color="#A78BFA" />}
