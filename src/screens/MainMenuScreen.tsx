@@ -151,7 +151,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             </div>
           </div>
           <span className="font-mono-num" style={{ fontSize: 12, color: dailyDone ? '#34D399' : '#A78BFA', fontWeight: 700 }}>
-            {dailyDone ? 'DONE' : '+75'}
+            {dailyDone ? 'DONE' : '+20'}
           </span>
         </button>
 

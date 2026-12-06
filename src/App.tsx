@@ -191,7 +191,7 @@ export const App: React.FC = () => {
                 if (isDailyMode) {
                   const today = getTodayDateStr();
                   const firstDailyToday = !s.completedDailyDates.includes(today);
-                  earned = 5;
+                  earned = firstDailyToday ? 20 : 0;
                   return {
                     ...s,
                     coins: s.coins + earned,
@@ -200,7 +200,7 @@ export const App: React.FC = () => {
                       : s.completedDailyDates,
                     activityLog: appendActivityLog(s.activityLog, {
                       type: 'daily',
-                      title: 'Daily Challenge Solved',
+                      title: firstDailyToday ? 'Daily Challenge Solved' : 'Daily Challenge Replayed',
                       detail: `Matrix #${activeLevel.id} • ${stars}/3 Stars`,
                       coinsDelta: earned,
                     }),
