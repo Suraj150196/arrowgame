@@ -67,7 +67,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onReady }) => {
           marginBottom: 44,
         }}
       >
-        MONOCHROME • 500 LEVELS
+        INFINITE • ADAPTIVE PUZZLES
       </div>
       <div className="progress-track swoosh-loader-bar" style={{ width: 200 }}>
         <div className="progress-fill" style={{ width: `${progress}%` }} />

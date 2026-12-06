@@ -25,6 +25,7 @@ import {
   persistSaveData,
   PlayerSaveData,
   recordLevelCompletion,
+  recordLevelFailure,
   resetSaveData,
 } from './storage/db';
 
@@ -100,10 +101,14 @@ export const App: React.FC = () => {
   const activeLevel = useMemo(() => {
     const cached = levelCacheRef.current.get(activeLevelId);
     if (cached) return cached;
-    const generated = generateProceduralLevel(activeLevelId, seenSignaturesRef.current);
+    const generated = generateProceduralLevel(
+      activeLevelId,
+      seenSignaturesRef.current,
+      save?.skillProfile
+    );
     levelCacheRef.current.set(activeLevelId, generated);
     return generated;
-  }, [activeLevelId]);
+  }, [activeLevelId, save?.skillProfile]);
 
   const handleSplashReady = useCallback(() => {
     if (!save) return;
@@ -169,7 +174,17 @@ export const App: React.FC = () => {
               });
               return ok;
             }}
-            onLevelCompleted={({ stars, timeSec, timeLeftSec, moves, arrowsCleared }) => {
+            onLevelCompleted={({
+              stars,
+              timeSec,
+              timeLeftSec,
+              timeLimitSec,
+              moves,
+              mistakes,
+              hintsUsed,
+              undoCount,
+              arrowsCleared,
+            }) => {
               let earned = 5;
               let unlockedAchievementTitle: string | null = null;
               updateSave((s) => {
@@ -207,13 +222,26 @@ export const App: React.FC = () => {
                   timeSec,
                   moves,
                   arrowsCleared,
-                  timeLeftSec
+                  timeLeftSec,
+                  {
+                    timeLimitSec,
+                    estimatedSolveSec: activeLevel.estimatedSolveSec ?? 30,
+                    mistakes,
+                    hintsUsed,
+                    undoCount,
+                    complexityScore: activeLevel.complexity?.difficultyScore ?? 28,
+                  }
                 );
                 earned = res.coinsEarned;
                 unlockedAchievementTitle = res.unlockedSpeedAchievement?.title ?? null;
                 return res.updated;
               });
               return { coinsEarned: earned, unlockedAchievementTitle };
+            }}
+            onLevelFailed={() => {
+              if (!isDailyMode) {
+                updateSave((s) => recordLevelFailure(s));
+              }
             }}
             onNextLevel={() => {
               setActiveLevelId((curr) => curr + 1);
@@ -344,7 +372,35 @@ export const App: React.FC = () => {
         )}
 
         {save && screen === 'profile' && (
-          <ProfileScreen save={save} onBack={() => setScreen('menu')} />
+          <ProfileScreen
+            save={save}
+            onUpdateName={(name) =>
+              updateSave((s) => ({ ...s, playerName: name.trim() || 'Player #001' }))
+            }
+            onUpdatePrivacy={(partial) =>
+              updateSave((s) => ({
+                ...s,
+                privacyPreferences: {
+                  ...(s.privacyPreferences ?? {
+                    personalizedAds: false,
+                    analyticsEnabled: true,
+                    crashDiagnostics: true,
+                  }),
+                  ...partial,
+                },
+              }))
+            }
+            onDeleteAllData={() => {
+              resetSaveData().then((fresh) => {
+                levelCacheRef.current.clear();
+                seenSignaturesRef.current.clear();
+                setSave(fresh);
+                setActiveLevelId(1);
+                setScreen('onboarding');
+              });
+            }}
+            onBack={() => setScreen('menu')}
+          />
         )}
       </div>
     </div>

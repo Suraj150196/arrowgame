@@ -1,24 +1,95 @@
-import React from 'react';
-import { CHAPTERS } from '../data/chapters';
+import React, { useState } from 'react';
+import { Button } from '../components/Button';
+import { BackIcon, CoinIcon, ProfileIcon, StarIcon } from '../components/Icons';
 import {
   ActivityLogEntry,
-  getChapterCompletedCount,
   getCompletedLevelCount,
   getTotalStarsCount,
   PlayerSaveData,
+  PrivacyPreferences,
 } from '../storage/db';
-import { BackIcon, CoinIcon, ProfileIcon, StarIcon } from '../components/Icons';
 
 interface ProfileScreenProps {
   save: PlayerSaveData;
+  onUpdateName: (name: string) => void;
+  onUpdatePrivacy: (partial: Partial<PrivacyPreferences>) => void;
+  onDeleteAllData: () => void;
   onBack: () => void;
 }
 
+type ProfileSectionTab = 'activity' | 'about' | 'help' | 'privacy' | 'preferences';
+
+const ABOUT_SECTIONS = [
+  {
+    title: 'Hearts (3 Chances)',
+    desc: 'Every level gives you 3 Hearts. Tapping an arrow whose path is blocked costs 1 Heart. You can refill Hearts using Coins or restart anytime for free.',
+  },
+  {
+    title: 'Adaptive Countdown Timer',
+    desc: 'Each level has a dynamic countdown timer scaled to puzzle complexity. If time runs out, you get 2 free +15s extensions per level, or can watch an ad for +20s.',
+  },
+  {
+    title: 'Hints (3 Free per Level)',
+    desc: 'Tap Hint to highlight an arrow with a guaranteed clear exit path. After 3 free hints in a level, you can unlock extra hints via rewarded ads.',
+  },
+  {
+    title: 'Undo & Restart',
+    desc: 'Undo steps back to your exact previous board state. Restart resets the current level, timer, and hearts.',
+  },
+  {
+    title: 'Zoom & Pan Controls',
+    desc: 'Pinch with two fingers to zoom in/out (0.75x–4x), drag with one finger to pan around dense boards, and double-tap empty space to reset zoom.',
+  },
+  {
+    title: 'Adaptive Difficulty & Infinite Levels',
+    desc: 'Levels are procedurally generated infinitely. Your solving speed, accuracy, and efficiency dynamically tune the complexity of each upcoming puzzle.',
+  },
+  {
+    title: 'Daily Challenge, Rewards, Shop & Trophies',
+    desc: 'Solve Daily Challenges for bonus Coins, claim 7-Day Login Streaks, unlock new Board Themes & Arrow Skins in the Theme Shop, and earn Speed & Milestone Achievements.',
+  },
+];
+
+const FAQ_ITEMS = [
+  {
+    q: 'What is Arrow Escape?',
+    a: 'Arrow Escape is an infinite neon logic puzzle game where you untangle densely nested arrows. An arrow can only escape when its forward path to the board edge is completely clear.',
+  },
+  {
+    q: 'How do I play?',
+    a: 'Inspect the board to find an arrow with no other arrow blocking its direction. Tap it to slide it off the board, freeing space for nested arrows behind it until the grid is cleared.',
+  },
+  {
+    q: 'How do I get a hint?',
+    a: 'Tap the amber Hint button at the bottom-center during gameplay. You get 3 free hints on every level, and additional hints are available by watching a short rewarded ad.',
+  },
+  {
+    q: 'How do I zoom in?',
+    a: 'Use a two-finger pinch gesture anywhere on the game board to zoom in or out, drag with one finger to pan, or double-tap empty grid space to reset back to 1x.',
+  },
+  {
+    q: 'How do I remove ads?',
+    a: 'Arrow Escape only uses optional rewarded ads when you request extra hints beyond your 3 free hints or extra time beyond your 2 free extensions. No forced interstitials interrupt your puzzles.',
+  },
+  {
+    q: 'What is Daily Challenge?',
+    a: 'Daily Challenge offers a featured puzzle every day. Completing it boosts your Daily Challenger stats and earns bonus Coins.',
+  },
+  {
+    q: 'How do I delete my data and game progress?',
+    a: 'Go to Profile → Privacy Rights and tap "Delete All Data & Progress" (or Settings → Reset All Progress). This permanently wipes all local IndexedDB records on your device.',
+  },
+  {
+    q: 'What are my privacy rights and options?',
+    a: 'All game progress, stats, and skill profiles are stored locally on your device. You can manage ad personalization and analytics under Privacy Preferences or delete all data anytime under Privacy Rights.',
+  },
+];
+
 function getPlayerRank(completed: number): { label: string; color: string } {
-  if (completed >= 400) return { label: 'GRANDMASTER', color: '#FBBF24' };
-  if (completed >= 250) return { label: 'TACTICIAN', color: '#A78BFA' };
-  if (completed >= 100) return { label: 'PATHFINDER', color: '#34D399' };
-  if (completed >= 10) return { label: 'NAVIGATOR', color: '#38BDF8' };
+  if (completed >= 200) return { label: 'GRANDMASTER', color: '#FBBF24' };
+  if (completed >= 100) return { label: 'TACTICIAN', color: '#A78BFA' };
+  if (completed >= 30) return { label: 'PATHFINDER', color: '#34D399' };
+  if (completed >= 5) return { label: 'NAVIGATOR', color: '#38BDF8' };
   return { label: 'INITIATE', color: '#A1A1AA' };
 }
 
@@ -50,14 +121,36 @@ function formatRelativeTime(ts: number): string {
   return `${days}d ago`;
 }
 
-export const ProfileScreen: React.FC<ProfileScreenProps> = ({ save, onBack }) => {
+export const ProfileScreen: React.FC<ProfileScreenProps> = ({
+  save,
+  onUpdateName,
+  onUpdatePrivacy,
+  onDeleteAllData,
+  onBack,
+}) => {
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(save.playerName || 'Player #001');
+  const [activeTab, setActiveTab] = useState<ProfileSectionTab>('activity');
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
   const completed = getCompletedLevelCount(save);
   const stars = getTotalStarsCount(save);
-  const chaptersCleared = CHAPTERS.filter(
-    (c) => getChapterCompletedCount(save, c.id) === 100
-  ).length;
   const rank = getPlayerRank(completed);
   const logs = save.activityLog ?? [];
+  const privacy = save.privacyPreferences ?? {
+    personalizedAds: false,
+    analyticsEnabled: true,
+    crashDiagnostics: true,
+  };
+
+  const tabs: Array<{ id: ProfileSectionTab; label: string }> = [
+    { id: 'activity', label: 'Activity' },
+    { id: 'about', label: 'About' },
+    { id: 'help', label: 'Help & FAQ' },
+    { id: 'privacy', label: 'Privacy Rights' },
+    { id: 'preferences', label: 'Preferences' },
+  ];
 
   return (
     <div className="screen-enter" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -72,21 +165,22 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ save, onBack }) =>
         </div>
       </div>
 
-      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        {/* Identity Header (Borderless Monochrome) */}
+      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* Identity Header with Editable Name */}
         <div
           style={{
+            flexShrink: 0,
             display: 'flex',
             alignItems: 'center',
-            gap: 16,
-            padding: '12px 2px 18px',
+            gap: 14,
+            padding: '10px 2px 16px',
             borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
           }}
         >
           <div
             style={{
-              width: 58,
-              height: 58,
+              width: 54,
+              height: 54,
               borderRadius: '50%',
               border: '1px solid rgba(255, 255, 255, 0.2)',
               background: '#0D0D12',
@@ -96,78 +190,187 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ save, onBack }) =>
               flexShrink: 0,
             }}
           >
-            <ProfileIcon size={28} color="#FFFFFF" />
+            <ProfileIcon size={26} color="#FFFFFF" />
           </div>
-          <div style={{ flex: 1 }}>
-            <div
-              style={{
-                fontSize: 10,
-                fontWeight: 800,
-                letterSpacing: '0.18em',
-                color: rank.color,
-                marginBottom: 4,
-              }}
-            >
+
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.18em', color: rank.color, marginBottom: 4 }}>
               {rank.label}
             </div>
-            <div className="font-display" style={{ fontSize: 22, fontWeight: 900, letterSpacing: '-0.02em' }}>
-              Player #001
-            </div>
-            <div style={{ fontSize: 12, color: '#71717A', marginTop: 2 }}>
+
+            {!editingName ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div
+                  className="font-display"
+                  style={{
+                    fontSize: 21,
+                    fontWeight: 900,
+                    letterSpacing: '-0.02em',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {save.playerName || 'Player #001'}
+                </div>
+                <button
+                  onClick={() => {
+                    setNameDraft(save.playerName || 'Player #001');
+                    setEditingName(true);
+                  }}
+                  style={{
+                    background: 'transparent',
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    borderRadius: 99,
+                    padding: '3px 10px',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: '#A1A1AA',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Edit
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <input
+                  type="text"
+                  maxLength={22}
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  aria-label="Player name"
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    padding: '6px 10px',
+                    borderRadius: 10,
+                    border: '1px solid rgba(255,255,255,0.28)',
+                    background: '#121216',
+                    color: '#FFFFFF',
+                    fontSize: 14,
+                    fontWeight: 700,
+                  }}
+                />
+                <button
+                  onClick={() => {
+                    onUpdateName(nameDraft);
+                    setEditingName(false);
+                  }}
+                  style={{
+                    background: '#FFFFFF',
+                    color: '#000000',
+                    border: 'none',
+                    borderRadius: 10,
+                    padding: '6px 10px',
+                    fontSize: 12,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Save
+                </button>
+                <button
+                  onClick={() => setEditingName(false)}
+                  style={{
+                    background: 'transparent',
+                    color: '#71717A',
+                    border: '1px solid rgba(255,255,255,0.14)',
+                    borderRadius: 10,
+                    padding: '6px 9px',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+
+            <div style={{ fontSize: 12, color: '#71717A', marginTop: 3 }}>
               Level {save.currentLevel} • {save.dailyLoginStreak}d Streak
             </div>
           </div>
         </div>
 
-        {/* Summary Metrics Strip (No boxes) */}
+        {/* Adaptive Skill & Stats Strip */}
         <div
           style={{
+            flexShrink: 0,
             display: 'grid',
             gridTemplateColumns: '1fr 1fr 1fr',
-            gap: 12,
-            paddingBottom: 18,
+            gap: 10,
+            paddingBottom: 14,
             borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
           }}
         >
           <div>
-            <div style={{ fontSize: 11, color: '#71717A', fontWeight: 600 }}>CLEARED</div>
-            <div className="font-mono-num" style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>
-              {completed}
+            <div style={{ fontSize: 10, color: '#71717A', fontWeight: 700 }}>SKILL RATING</div>
+            <div className="font-mono-num" style={{ fontSize: 18, fontWeight: 700, marginTop: 3, color: '#38BDF8' }}>
+              {save.skillProfile?.playerSkillRating ?? 1000}
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 11, color: '#71717A', fontWeight: 600 }}>STARS</div>
-            <div className="font-mono-num" style={{ fontSize: 20, fontWeight: 700, marginTop: 4, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <StarIcon size={16} filled />
+            <div style={{ fontSize: 10, color: '#71717A', fontWeight: 700 }}>DIFFICULTY</div>
+            <div className="font-mono-num" style={{ fontSize: 18, fontWeight: 700, marginTop: 3, color: '#A78BFA' }}>
+              {save.skillProfile?.adaptiveDifficultyScore ?? 28}/100
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: 10, color: '#71717A', fontWeight: 700 }}>STARS • CLEARED</div>
+            <div className="font-mono-num" style={{ fontSize: 18, fontWeight: 700, marginTop: 3, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <StarIcon size={14} filled />
               <span>{stars}</span>
-            </div>
-          </div>
-          <div>
-            <div style={{ fontSize: 11, color: '#71717A', fontWeight: 600 }}>CHAPTERS</div>
-            <div className="font-mono-num" style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>
-              {chaptersCleared}/5
+              <span style={{ fontSize: 12, color: '#71717A' }}>({completed})</span>
             </div>
           </div>
         </div>
 
-        {/* Activity Log Feed */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.16em', color: '#A1A1AA' }}>
-              ACTIVITY LOG
-            </div>
-            <span className="font-mono-num" style={{ fontSize: 11, color: '#71717A' }}>
-              {logs.length} EVENTS
-            </span>
-          </div>
+        {/* Section Tabs (flexShrink: 0 + flexWrap so tabs never squish or clip) */}
+        <div
+          style={{
+            flexShrink: 0,
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 8,
+            paddingBottom: 6,
+          }}
+        >
+          {tabs.map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setActiveTab(t.id)}
+                style={{
+                  flexShrink: 0,
+                  minHeight: 34,
+                  padding: '7px 13px',
+                  borderRadius: 999,
+                  border: active ? '1px solid #FFFFFF' : '1px solid rgba(255,255,255,0.16)',
+                  background: active ? '#FFFFFF' : '#0D0D12',
+                  color: active ? '#000000' : '#A1A1AA',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
 
-          {logs.length === 0 ? (
-            <div style={{ padding: '28px 0', textAlign: 'center', color: '#71717A', fontSize: 13 }}>
-              No activity recorded yet. Complete a level, daily challenge, or claim a reward to see your log here.
-            </div>
-          ) : (
-            <div>
-              {logs.map((entry, idx) => (
+        {/* Tab 1: Activity Log */}
+        {activeTab === 'activity' && (
+          <div style={{ flexShrink: 0 }}>
+            {logs.length === 0 ? (
+              <div style={{ padding: '24px 0', textAlign: 'center', color: '#71717A', fontSize: 13 }}>
+                No activity recorded yet. Complete a level, daily challenge, or claim a reward to see your log here.
+              </div>
+            ) : (
+              logs.map((entry, idx) => (
                 <div
                   key={entry.id}
                   className="stagger-item"
@@ -214,10 +417,163 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ save, onBack }) =>
                     </div>
                   </div>
                 </div>
-              ))}
+              ))
+            )}
+          </div>
+        )}
+
+        {/* Tab 2: About the Game */}
+        {activeTab === 'about' && (
+          <div style={{ flexShrink: 0 }}>
+            {ABOUT_SECTIONS.map((item) => (
+              <div
+                key={item.title}
+                className="hairline-row"
+                style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4, cursor: 'default' }}
+              >
+                <div className="font-display" style={{ fontSize: 15, fontWeight: 800, color: '#FFFFFF' }}>
+                  {item.title}
+                </div>
+                <div style={{ fontSize: 13, color: '#A1A1AA', lineHeight: 1.55 }}>{item.desc}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Tab 3: Help & FAQ */}
+        {activeTab === 'help' && (
+          <div style={{ flexShrink: 0 }}>
+            {FAQ_ITEMS.map((faq, idx) => {
+              const isOpen = openFaqIdx === idx;
+              return (
+                <div
+                  key={faq.q}
+                  style={{
+                    borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                    padding: '12px 2px',
+                  }}
+                >
+                  <button
+                    onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                    style={{
+                      width: '100%',
+                      background: 'transparent',
+                      border: 'none',
+                      padding: 0,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                      color: '#FFFFFF',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <span className="font-display" style={{ fontSize: 14, fontWeight: 700 }}>{faq.q}</span>
+                    <span className="font-mono-num" style={{ fontSize: 16, color: '#71717A' }}>
+                      {isOpen ? '−' : '+'}
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <div style={{ fontSize: 13, color: '#A1A1AA', lineHeight: 1.55, marginTop: 8 }}>
+                      {faq.a}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Tab 4: Privacy Rights (Play Store Compliance) */}
+        {activeTab === 'privacy' && (
+          <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ padding: '4px 2px' }}>
+              <div className="font-display" style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>
+                Your Privacy Rights &amp; Data Control
+              </div>
+              <p style={{ margin: '0 0 10px', fontSize: 13, color: '#A1A1AA', lineHeight: 1.6 }}>
+                Arrow Escape stores your profile name, level progress, coins, unlocked themes, and adaptive skill metrics locally on your device via IndexedDB. We do not sell your personal information.
+              </p>
+              <p style={{ margin: 0, fontSize: 13, color: '#A1A1AA', lineHeight: 1.6 }}>
+                Under GDPR, CCPA, and Google Play Data Safety guidelines, you have the right to review, customize, or permanently erase all locally stored gameplay data at any time.
+              </p>
             </div>
-          )}
-        </div>
+
+            {!confirmDelete ? (
+              <Button fullWidth variant="glass" onClick={() => setConfirmDelete(true)}>
+                Delete All My Data &amp; Progress
+              </Button>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontSize: 13, color: '#FB7185', fontWeight: 700, textAlign: 'center' }}>
+                  Confirm permanent deletion of all progress, coins, and profile data?
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <Button variant="glass" onClick={() => setConfirmDelete(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="amber"
+                    onClick={() => {
+                      setConfirmDelete(false);
+                      onDeleteAllData();
+                    }}
+                  >
+                    Delete Everything
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 5: Privacy Preferences */}
+        {activeTab === 'preferences' && (
+          <div style={{ flexShrink: 0 }}>
+            {(
+              [
+                {
+                  key: 'personalizedAds',
+                  label: 'Personalized Rewarded Ads',
+                  desc: 'Allow relevant ad suggestions when watching optional rewarded ads.',
+                },
+                {
+                  key: 'analyticsEnabled',
+                  label: 'Gameplay & Speed Analytics',
+                  desc: 'Use local solving speed & move metrics to power Adaptive Difficulty.',
+                },
+                {
+                  key: 'crashDiagnostics',
+                  label: 'Stability Diagnostics',
+                  desc: 'Help keep the 3D puzzle engine smooth and error-free on Android.',
+                },
+              ] as const
+            ).map((item) => {
+              const active = privacy[item.key];
+              return (
+                <div
+                  key={item.key}
+                  className="hairline-row"
+                  style={{ cursor: 'default', padding: '14px 2px' }}
+                >
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>{item.label}</div>
+                    <div style={{ fontSize: 12, color: '#71717A', marginTop: 2 }}>{item.desc}</div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant={active ? 'primary' : 'glass'}
+                    onClick={() => onUpdatePrivacy({ [item.key]: !active })}
+                    style={{ minWidth: 64 }}
+                  >
+                    {active ? 'ON' : 'OFF'}
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

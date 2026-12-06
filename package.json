@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Arrow Escape Ultimate - 500 Level Premium Puzzle Game",
+  "description": "Arrow Escape Ultimate - Infinite Adaptive Puzzle Game",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

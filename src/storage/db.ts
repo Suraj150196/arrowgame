@@ -1,3 +1,10 @@
+import {
+  createInitialSkillProfile,
+  evaluateAndAdaptSkillProfile,
+  recordAdaptiveFailure,
+} from '../engine/adaptiveDifficulty';
+import { AdaptiveSkillProfile } from '../engine/types';
+
 export interface LevelProgress {
   levelId: number;
   completed: boolean;
@@ -37,8 +44,15 @@ export interface DynamicAchievement {
   unlockedAt: number;
 }
 
+export interface PrivacyPreferences {
+  personalizedAds: boolean;
+  analyticsEnabled: boolean;
+  crashDiagnostics: boolean;
+}
+
 export interface PlayerSaveData {
   version: number;
+  playerName: string;
   onboardingCompleted: boolean;
   highestUnlockedLevel: number;
   currentLevel: number;
@@ -55,6 +69,8 @@ export interface PlayerSaveData {
   completedDailyDates: string[];
   activityLog: ActivityLogEntry[];
   dynamicAchievements: DynamicAchievement[];
+  skillProfile: AdaptiveSkillProfile;
+  privacyPreferences: PrivacyPreferences;
   settings: PlayerSettings;
   stats: PlayerStats;
 }
@@ -67,6 +83,7 @@ const SAVE_KEY = 'primary_profile';
 export function createDefaultSaveData(): PlayerSaveData {
   return {
     version: 1,
+    playerName: 'Player #001',
     onboardingCompleted: false,
     highestUnlockedLevel: 1,
     currentLevel: 1,
@@ -83,6 +100,12 @@ export function createDefaultSaveData(): PlayerSaveData {
     completedDailyDates: [],
     activityLog: [],
     dynamicAchievements: [],
+    skillProfile: createInitialSkillProfile(),
+    privacyPreferences: {
+      personalizedAds: false,
+      analyticsEnabled: true,
+      crashDiagnostics: true,
+    },
     settings: {
       soundEnabled: true,
       musicEnabled: true,
@@ -211,7 +234,15 @@ export function recordLevelCompletion(
   timeSec: number,
   moves: number,
   arrowsCleared: number,
-  timeLeftSec = 0
+  timeLeftSec = 0,
+  perfMeta?: {
+    timeLimitSec: number;
+    estimatedSolveSec: number;
+    mistakes: number;
+    hintsUsed: number;
+    undoCount: number;
+    complexityScore: number;
+  }
 ): {
   updated: PlayerSaveData;
   coinsEarned: number;
@@ -271,6 +302,23 @@ export function recordLevelCompletion(
     }
   }
 
+  const nextSkillProfile = evaluateAndAdaptSkillProfile(
+    save.skillProfile ?? createInitialSkillProfile(),
+    {
+      levelId,
+      timeTakenSec: timeSec,
+      timeLimitSec: perfMeta?.timeLimitSec ?? 30,
+      estimatedSolveSec: perfMeta?.estimatedSolveSec ?? 30,
+      arrowsRemoved: arrowsCleared,
+      moves,
+      mistakes: perfMeta?.mistakes ?? 0,
+      hintsUsed: perfMeta?.hintsUsed ?? 0,
+      undoCount: perfMeta?.undoCount ?? 0,
+      remainingTimeSec: timeLeftSec,
+      complexityScore: perfMeta?.complexityScore ?? 28,
+    }
+  );
+
   const updated: PlayerSaveData = {
     ...save,
     highestUnlockedLevel: Math.max(save.highestUnlockedLevel, levelId + 1),
@@ -279,6 +327,7 @@ export function recordLevelCompletion(
     levelProgress: nextProgress,
     activityLog: nextLog,
     dynamicAchievements: nextDyn,
+    skillProfile: nextSkillProfile,
     stats: {
       ...save.stats,
       totalMoves: save.stats.totalMoves + moves,
@@ -289,4 +338,11 @@ export function recordLevelCompletion(
   };
 
   return { updated, coinsEarned, newlyCompleted, unlockedSpeedAchievement };
+}
+
+export function recordLevelFailure(save: PlayerSaveData): PlayerSaveData {
+  return {
+    ...save,
+    skillProfile: recordAdaptiveFailure(save.skillProfile ?? createInitialSkillProfile()),
+  };
 }

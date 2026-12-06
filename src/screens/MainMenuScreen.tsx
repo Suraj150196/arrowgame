@@ -236,7 +236,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
           <StarIcon size={17} filled />
           <span className="font-mono-num" style={{ fontSize: 12, fontWeight: 700, color: '#E4E4E7' }}>
-            {totalStars} / 1,500 Stars
+            {totalStars} Stars Earned
           </span>
         </div>
         <span style={{ fontSize: 11, fontWeight: 600, color: '#71717A', letterSpacing: '0.04em' }}>

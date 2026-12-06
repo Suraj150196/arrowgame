@@ -59,7 +59,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'grandmaster_500',
     title: 'Arrow Grandmaster',
-    description: 'Conquer all 500 levels of Arrow Escape Ultimate.',
+    description: 'Clear 500 levels in Arrow Escape Infinite Mode.',
     rewardCoins: 1500,
     icon: '👑',
     target: 500,

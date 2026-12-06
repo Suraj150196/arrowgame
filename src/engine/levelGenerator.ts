@@ -1,4 +1,9 @@
 import {
+  analyzeLevelComplexity,
+  createInitialSkillProfile,
+  difficultyTierFromScore,
+} from './adaptiveDifficulty';
+import {
   ALL_DIRECTIONS,
   DIRECTION_VECTORS,
   buildOccupancyMap,
@@ -8,7 +13,15 @@ import {
   validateLevelGeometry,
 } from './grid';
 import { solveLevel } from './solver';
-import { ArrowDef, DifficultyTier, Direction, LevelDef, Point } from './types';
+import {
+  AdaptiveSkillProfile,
+  ArrowDef,
+  DifficultyTier,
+  Direction,
+  LevelDef,
+  Point,
+  PuzzleComplexityMetrics,
+} from './types';
 
 function createRng(seed: number): () => number {
   let a = seed >>> 0;
@@ -38,7 +51,8 @@ export interface LevelDifficultySpec {
   minLen: number;
   maxLen: number;
   turnBias: number;
-  secPerArrow: number;
+  interlockWeight: number;
+  targetScore: number;
 }
 
 export function getDifficultyForLevel(levelId: number): DifficultyTier {
@@ -53,29 +67,35 @@ export function getDifficultyForLevel(levelId: number): DifficultyTier {
   return 'Extreme';
 }
 
-export function getSpecForLevel(levelId: number): LevelDifficultySpec {
-  const difficulty = getDifficultyForLevel(levelId);
-  const chapter = Math.min(5, Math.ceil(levelId / 100));
+export function getSpecForLevel(
+  levelId: number,
+  skillProfile?: AdaptiveSkillProfile
+): LevelDifficultySpec {
+  const profile = skillProfile ?? createInitialSkillProfile();
+  // Blend player's adaptive skill score with subtle level momentum so Level 1 is already engaging
+  // and skilled players jump straight into expert-tier density even at low level numbers
+  const levelNudge = Math.min(14, Math.floor((levelId - 1) * 0.4));
+  const targetScore = Math.max(18, Math.min(100, profile.adaptiveDifficultyScore + Math.min(6, Math.floor(levelNudge * 0.35))));
+  const norm = (targetScore - 18) / 82; // 0..1
 
-  // Increase grid dimensions on every level (alternating cols/rows +1) up to 42x44
-  const step = Math.max(0, levelId - 1);
-  const cols = Math.min(42, 8 + Math.ceil(step / 2));
-  const rows = Math.min(44, 9 + Math.floor(step / 2));
-  const minLen = Math.min(8, 4 + Math.floor(step / 15));
-  const maxLen = Math.min(44, 10 + Math.floor(step * 0.45));
-  const turnBias = Math.min(0.48, 0.22 + step * 0.002);
-  const secPerArrow = 1;
+  const cols = Math.min(40, Math.max(10, Math.round(10 + norm * 24 + (levelId % 2 === 0 ? 1 : 0))));
+  const rows = Math.min(42, cols + 2);
+  const minLen = Math.round(4 + norm * 5);
+  const maxLen = Math.round(12 + norm * 28);
+  const turnBias = Number((0.24 + norm * 0.32).toFixed(3));
+  const interlockWeight = Math.round(12 + norm * 16);
 
   return {
     levelId,
-    chapter,
-    difficulty,
+    chapter: Math.min(5, Math.ceil(levelId / 100)),
+    difficulty: difficultyTierFromScore(targetScore),
     cols,
     rows,
     minLen,
     maxLen,
     turnBias,
-    secPerArrow,
+    interlockWeight,
+    targetScore,
   };
 }
 
@@ -100,7 +120,6 @@ function growNestedCorridorArrow(
   if (occupied.has(pointKey(head))) return null;
   if (!isInsideBoard(neck, cols, rows) || occupied.has(pointKey(neck))) return null;
 
-  // Cells strictly in front of head along exit direction must stay clear of self
   const selfRay = new Set<string>();
   let s = 1;
   while (true) {
@@ -130,12 +149,11 @@ function growNestedCorridorArrow(
       const isTurn = dv.x !== prevDelta.x || dv.y !== prevDelta.y;
       let baseW: number;
       if (!isTurn) {
-        baseW = straightRun < 2 ? 15 : straightRun < 5 ? 6.5 : 2.2;
+        baseW = straightRun < 2 ? 14 : straightRun < 5 ? 6 : 2;
       } else {
-        baseW = straightRun < 2 ? 0.3 : 2.5 * (0.7 + turnBias);
+        baseW = straightRun < 2 ? 0.35 : 2.6 * (0.75 + turnBias);
       }
 
-      // Strongly hug existing arrows, board edges, and own prior segments (nested U-bends)
       let adjHug = 0;
       for (const ad of ALL_DIRECTIONS) {
         const av = DIRECTION_VECTORS[ad];
@@ -183,29 +201,41 @@ export function getLevelSignature(level: LevelDef): string {
     .join('/');
 }
 
-export function computeLevelTimeLimit(
-  spec: LevelDifficultySpec,
-  arrowCount: number,
-  branchingChoices: number
+/**
+ * Calculates a challenging, fair countdown timer synchronized with the generated
+ * puzzle's complexity, estimated optimal solving time, and the player's skill profile.
+ */
+export function computeAdaptiveTimeLimit(
+  complexity: PuzzleComplexityMetrics,
+  skillProfile?: AdaptiveSkillProfile
 ): number {
-  if (spec.levelId <= 15) return 30;
-  // Challenging, complexity-scaled timer for larger/nested boards (30s..120s)
-  const complexityTime = Math.round(
-    26 + arrowCount * 0.55 + Math.min(25, branchingChoices * 0.25)
-  );
-  return Math.max(30, Math.min(120, complexityTime));
+  const est = complexity.estimatedSolveSec;
+  const failures = skillProfile?.recentFailureCount ?? 0;
+  const scenario = skillProfile?.lastScenario ?? 'neutral';
+
+  // Fast players get a tighter, more competitive buffer; struggling players get a fair cushion
+  let multiplier = 1.32;
+  if (scenario === 'fast') multiplier = 1.22;
+  else if (scenario === 'slow') multiplier = 1.48;
+
+  const failureBonus = Math.min(18, failures * 6);
+  const rawLimit = Math.round(est * multiplier + failureBonus);
+  return Math.max(30, Math.min(150, rawLimit));
 }
 
 /**
  * Generates a unique, densely packed, nested, solver-verified Arrow Escape level
- * for any level ID (1 .. Infinity).
+ * tailored dynamically to the player's adaptive skill profile.
  */
 export function generateProceduralLevel(
   levelId: number,
-  seenSignatures?: Set<string>
+  seenSignatures?: Set<string>,
+  skillProfile?: AdaptiveSkillProfile
 ): LevelDef {
-  const spec = getSpecForLevel(levelId);
-  const rng = createRng((levelId * 2654435761) ^ 0x9e3779b9);
+  const profile = skillProfile ?? createInitialSkillProfile();
+  const spec = getSpecForLevel(levelId, profile);
+  const seedMix = Math.round(profile.adaptiveDifficultyScore * 31) ^ (levelId * 2654435761);
+  const rng = createRng(seedMix ^ 0x9e3779b9);
 
   let bestLevel: LevelDef | null = null;
   let bestFill = -1;
@@ -278,7 +308,8 @@ export function generateProceduralLevel(
         const centerDist = Math.abs(head.x - centerX) + Math.abs(head.y - centerY);
         const maxDist = centerX + centerY || 1;
         const innerBonus = (1 - centerDist / maxDist) * 8;
-        const score = blocksCount * 16 + cells.length * 1.8 + innerBonus + rng() * 0.5;
+        const score =
+          blocksCount * spec.interlockWeight + cells.length * 1.8 + innerBonus + rng() * 0.5;
         if (score > bestScore) {
           bestScore = score;
           bestArrow = candidate;
@@ -306,7 +337,7 @@ export function generateProceduralLevel(
       }
     }
 
-    // Pass 2, 3 & 4: Dense Gap-Filler across remaining empty cells so the entire grid is filled
+    // Pass 2, 3 & 4: Dense Gap-Filler across remaining empty cells
     for (const [minL, maxL] of [
       [4, spec.maxLen],
       [2, 7],
@@ -366,7 +397,6 @@ export function generateProceduralLevel(
 
     if (placedArrows.length < 4) continue;
 
-    // Shuffle arrow IDs so order doesn't leak solution
     const shuffled = [...placedArrows];
     for (let k = shuffled.length - 1; k > 0; k--) {
       const j = Math.floor(rng() * (k + 1));
@@ -396,11 +426,16 @@ export function generateProceduralLevel(
     const solved = solveLevel(level);
     if (!solved.solvable) continue;
 
-    level.timeLimitSec = computeLevelTimeLimit(
-      spec,
-      shuffled.length,
-      solved.branchingChoices
+    const complexity = analyzeLevelComplexity(
+      level,
+      solved.moves.length,
+      solved.branchingChoices,
+      profile.avgSolvingSpeedSecPerArrow
     );
+    level.complexity = complexity;
+    level.estimatedSolveSec = complexity.estimatedSolveSec;
+    level.difficulty = difficultyTierFromScore(complexity.difficultyScore);
+    level.timeLimitSec = computeAdaptiveTimeLimit(complexity, profile);
 
     const occupiedCount = shuffled.reduce((s, a) => s + a.cells.length, 0);
     const fillRatio = occupiedCount / (cols * rows);
@@ -409,7 +444,7 @@ export function generateProceduralLevel(
       bestLevel = level;
     }
 
-    if (fillRatio >= 0.75 || attempt >= 3) {
+    if (fillRatio >= 0.72 || attempt >= 2) {
       const chosen = bestLevel ?? level;
       seenSignatures?.add(getLevelSignature(chosen));
       return chosen;

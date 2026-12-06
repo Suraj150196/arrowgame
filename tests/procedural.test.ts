@@ -25,12 +25,8 @@ describe('Infinite Procedural Nested Level Generator', () => {
     for (const id of sampleIds) {
       const level = generateProceduralLevel(id, seen);
       expect(level.id).toBe(id);
-      if (id <= 15) {
-        expect(level.timeLimitSec).toBe(30);
-      } else {
-        expect(level.timeLimitSec).toBeGreaterThanOrEqual(30);
-        expect(level.timeLimitSec).toBeLessThanOrEqual(120);
-      }
+      expect(level.timeLimitSec).toBeGreaterThanOrEqual(30);
+      expect(level.timeLimitSec).toBeLessThanOrEqual(150);
       expect(validateLevelGeometry(level).valid).toBe(true);
 
       const solved = solveLevel(level);

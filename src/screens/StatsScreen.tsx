@@ -1,8 +1,6 @@
 import React from 'react';
-import { CHAPTERS } from '../data/chapters';
 import { BackIcon } from '../components/Icons';
 import {
-  getChapterCompletedCount,
   getCompletedLevelCount,
   getTotalStarsCount,
   PlayerSaveData,
@@ -16,9 +14,6 @@ interface StatsScreenProps {
 export const StatsScreen: React.FC<StatsScreenProps> = ({ save, onBack }) => {
   const completed = getCompletedLevelCount(save);
   const stars = getTotalStarsCount(save);
-  const completedChapters = CHAPTERS.filter(
-    (c) => getChapterCompletedCount(save, c.id) === 100
-  ).length;
 
   const bestTimes = Object.values(save.levelProgress)
     .filter((p) => p.completed)
@@ -33,10 +28,10 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({ save, onBack }) => {
   };
 
   const statRows = [
-    { label: 'Levels Completed', value: `${completed} / 500`, accent: '#38BDF8' },
-    { label: 'Total Stars Earned', value: `${stars} / 1,500`, accent: '#FBBF24' },
+    { label: 'Levels Completed', value: `${completed}`, accent: '#38BDF8' },
+    { label: 'Total Stars Earned', value: `${stars}`, accent: '#FBBF24' },
     { label: '3-Star Perfects', value: `${save.stats.perfectLevels}`, accent: '#34D399' },
-    { label: 'Completed Chapters', value: `${completedChapters} / 5`, accent: '#A78BFA' },
+    { label: 'Skill Rating', value: `${save.skillProfile?.playerSkillRating ?? 1000}`, accent: '#A78BFA' },
     { label: 'Total Moves Made', value: `${save.stats.totalMoves}`, accent: '#FB7185' },
     { label: 'Arrows Escaped', value: `${save.stats.totalArrowsCleared}`, accent: '#38BDF8' },
     { label: 'Fastest Clear', value: fastestTime !== null ? `${fastestTime}s` : '—', accent: '#34D399' },

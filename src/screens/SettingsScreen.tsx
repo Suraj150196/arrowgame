@@ -73,7 +73,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         <div style={{ padding: '10px 4px' }}>
           <div className="font-display" style={{ fontSize: 15, fontWeight: 800, marginBottom: 4 }}>Data &amp; Progress</div>
           <div style={{ fontSize: 12, color: '#71717A', marginBottom: 14, lineHeight: 1.5 }}>
-            All 500 levels and your activity log are saved locally in IndexedDB for offline play.
+            Your infinite level progress, adaptive skill profile, and activity log are saved locally in IndexedDB for offline play.
           </div>
 
           {!confirmReset ? (
@@ -104,7 +104,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </div>
 
         <div style={{ textAlign: 'center', fontSize: 11, color: '#52525B', marginTop: 4 }}>
-          Arrow Escape Ultimate v1.0.0 • 500 Verified Levels
+          Arrow Escape Ultimate v1.0.0 • Infinite Adaptive Levels
         </div>
       </div>
     </div>

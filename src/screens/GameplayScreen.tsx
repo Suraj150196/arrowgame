@@ -28,9 +28,14 @@ interface GameplayScreenProps {
     stars: 1 | 2 | 3;
     timeSec: number;
     timeLeftSec: number;
+    timeLimitSec: number;
     moves: number;
+    mistakes: number;
+    hintsUsed: number;
+    undoCount: number;
     arrowsCleared: number;
   }) => { coinsEarned: number; unlockedAchievementTitle: string | null };
+  onLevelFailed?: () => void;
   onNextLevel: () => void;
   onExitToMenu: () => void;
 }
@@ -42,6 +47,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   onUpdateSettings,
   onSpendCoins,
   onLevelCompleted,
+  onLevelFailed,
   onNextLevel,
   onExitToMenu,
 }) => {
@@ -50,6 +56,8 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   const completionTriggeredRef = useRef(false);
   const nextTriggeredRef = useRef(false);
   const halfwayShownRef = useRef(false);
+  const failureReportedRef = useRef(false);
+  const undoCountRef = useRef(0);
 
   const timeLimitSec = level.timeLimitSec ?? 30;
 
@@ -74,6 +82,8 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
     completionTriggeredRef.current = false;
     nextTriggeredRef.current = false;
     halfwayShownRef.current = false;
+    failureReportedRef.current = false;
+    undoCountRef.current = 0;
     setRemainingArrows(session.getRemainingArrows());
     setMoves(0);
     setHearts(3);
@@ -97,6 +107,10 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         if (next <= 0) {
           soundManager.playBuzzer();
           haptics.blocked();
+          if (!failureReportedRef.current) {
+            failureReportedRef.current = true;
+            onLevelFailed?.();
+          }
           return 0;
         }
         const warnAt = 12;
@@ -107,7 +121,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [boardPlayable, paused, dummyAd, completionResult, hearts, timeLeft]);
+  }, [boardPlayable, paused, dummyAd, completionResult, hearts, timeLeft, onLevelFailed]);
 
   // Dummy Ad 3-second countdown
   useEffect(() => {
@@ -191,7 +205,11 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
               stars,
               timeSec: timeUsed,
               timeLeftSec: timeLeft,
+              timeLimitSec,
               moves: session.getMoves(),
+              mistakes: session.getMistakes(),
+              hintsUsed: session.getHintsUsed(),
+              undoCount: undoCountRef.current,
               arrowsCleared: level.arrows.length,
             });
             setCompletionResult({ stars, coinsEarned, unlockedAchievementTitle });
@@ -200,7 +218,14 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       } else {
         soundManager.playBlocked();
         haptics.blocked();
-        setHearts((h) => Math.max(0, h - 1));
+        setHearts((h) => {
+          const nextH = Math.max(0, h - 1);
+          if (nextH <= 0 && !failureReportedRef.current) {
+            failureReportedRef.current = true;
+            onLevelFailed?.();
+          }
+          return nextH;
+        });
         sceneRef.current?.animateArrowBlocked(arrowId, targetArrow, result.validation);
         showBanner(
           result.validation.blockedByObstacle
@@ -228,6 +253,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
     if (!boardPlayable || paused || dummyAd || completionResult || hearts <= 0 || timeLeft <= 0) return;
     const snap = session.undo();
     if (!snap) return;
+    undoCountRef.current += 1;
     soundManager.playButton();
     haptics.tap();
     const nextArrows = session.getRemainingArrows();
@@ -241,6 +267,8 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
     completionTriggeredRef.current = false;
     nextTriggeredRef.current = false;
     halfwayShownRef.current = false;
+    failureReportedRef.current = false;
+    undoCountRef.current = 0;
     session.restart();
     soundManager.playButton();
     const nextArrows = session.getRemainingArrows();
