@@ -25,6 +25,7 @@ export interface PlayerStats {
   totalArrowsCleared: number;
   totalTimePlayedSec: number;
   dailyChallengesCompleted: number;
+  rapidFireCompleted?: number;
   perfectLevels: number;
 }
 
@@ -45,7 +46,6 @@ export interface DynamicAchievement {
 }
 
 export interface PrivacyPreferences {
-  personalizedAds: boolean;
   analyticsEnabled: boolean;
   crashDiagnostics: boolean;
 }
@@ -59,8 +59,10 @@ export interface PlayerSaveData {
   coins: number;
   unlockedThemes: string[];
   activeThemeId: string;
+  themeLockResetV3?: boolean;
   unlockedSkins: string[];
   activeSkinId: string;
+  skinLockResetV2?: boolean;
   levelProgress: Record<number, LevelProgress>;
   unlockedAchievements: string[];
   claimedAchievements: string[];
@@ -88,10 +90,12 @@ export function createDefaultSaveData(): PlayerSaveData {
     highestUnlockedLevel: 1,
     currentLevel: 1,
     coins: 100,
-    unlockedThemes: ['midnight_sapphire'],
+    unlockedThemes: ['midnight_sapphire', 'forest_canopy'],
     activeThemeId: 'midnight_sapphire',
+    themeLockResetV3: true,
     unlockedSkins: ['prism_gloss'],
     activeSkinId: 'prism_gloss',
+    skinLockResetV2: true,
     levelProgress: {},
     unlockedAchievements: [],
     claimedAchievements: [],
@@ -102,7 +106,6 @@ export function createDefaultSaveData(): PlayerSaveData {
     dynamicAchievements: [],
     skillProfile: createInitialSkillProfile(),
     privacyPreferences: {
-      personalizedAds: false,
       analyticsEnabled: true,
       crashDiagnostics: true,
     },
@@ -117,6 +120,7 @@ export function createDefaultSaveData(): PlayerSaveData {
       totalArrowsCleared: 0,
       totalTimePlayedSec: 0,
       dailyChallengesCompleted: 0,
+      rapidFireCompleted: 0,
       perfectLevels: 0,
     },
   };
@@ -150,6 +154,33 @@ export async function loadSaveData(): Promise<PlayerSaveData> {
       req.onsuccess = () => {
         if (req.result) {
           const merged: PlayerSaveData = { ...createDefaultSaveData(), ...req.result };
+          if (!req.result.skinLockResetV2) {
+            merged.unlockedSkins = ['prism_gloss'];
+            merged.activeSkinId = 'prism_gloss';
+            merged.skinLockResetV2 = true;
+            persistSaveData(merged);
+          }
+          if (!req.result.themeLockResetV3) {
+            merged.unlockedThemes = ['midnight_sapphire', 'forest_canopy'];
+            if (!merged.unlockedThemes.includes(merged.activeThemeId)) {
+              merged.activeThemeId = 'midnight_sapphire';
+            }
+            merged.themeLockResetV3 = true;
+            persistSaveData(merged);
+          }
+          // Temporary test unlock for all Board Themes (will lock back after user tests)
+          const allTestThemes = [
+            'midnight_sapphire',
+            'obsidian_gold',
+            'emerald_sanctum',
+            'cyber_amethyst',
+            'forest_canopy',
+            'ocean_abyss',
+            'volcano_magma',
+            'ice_kingdom',
+            'cosmic_galaxy',
+          ];
+          merged.unlockedThemes = Array.from(new Set([...(merged.unlockedThemes ?? []), ...allTestThemes]));
           let sequentialMax = 1;
           while (merged.levelProgress[sequentialMax]?.completed) {
             sequentialMax++;

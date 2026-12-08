@@ -172,8 +172,28 @@ export class ArrowEscapeScene extends Phaser.Scene {
     const gridG = this.make.graphics({ x: 0, y: 0 });
     gridG.setScale(this.rtScale);
 
+    if (this.theme.id !== 'midnight_sapphire') {
+      const framePad = Math.max(8, this.cellSize * 0.4);
+      gridG.fillStyle(this.theme.boardFill, 0.55);
+      gridG.fillRoundedRect(
+        this.boardX - framePad,
+        this.boardY - framePad,
+        this.boardW + framePad * 2,
+        this.boardH + framePad * 2,
+        16
+      );
+      gridG.lineStyle(2, this.theme.boardBorder, 0.85);
+      gridG.strokeRoundedRect(
+        this.boardX - framePad,
+        this.boardY - framePad,
+        this.boardW + framePad * 2,
+        this.boardH + framePad * 2,
+        16
+      );
+    }
+
     const dotRadius = Math.max(0.85, this.cellSize * 0.08);
-    gridG.fillStyle(0x64748b, 0.42);
+    gridG.fillStyle(this.theme.id === 'midnight_sapphire' ? 0x64748b : this.theme.obstacleAccent, 0.42);
     for (let r = 0; r < this.level.rows; r++) {
       for (let c = 0; c < this.level.cols; c++) {
         const { cx, cy } = this.cellCenter(c, r);
@@ -461,7 +481,8 @@ export class ArrowEscapeScene extends Phaser.Scene {
     direction: ArrowDef['direction'],
     palette: { main: number; highlight: number; shadow: number; glow: number },
     alpha = 1,
-    fast = false
+    fast = false,
+    motionPhase = 0
   ) {
     if (points.length < 2) return;
     const stickThickness = Math.max(2.2, Math.min(7, this.cellSize * 0.28));
@@ -521,6 +542,157 @@ export class ArrowEscapeScene extends Phaser.Scene {
     }
     renderPass(0, 0, palette.main, 1, 0.94);
     renderPass(-0.6, -1, palette.highlight, 0.72, 0.34);
+
+    // Realistic Creature Skin Overlays (Viper Snake, Shadow Spider, Desert Scorpion)
+    if (this.skin.style === 'snake') {
+      // Viper dorsal scale bands along body + tapered tail
+      const tail = points[0];
+      g.fillStyle(palette.shadow, alpha * 0.85);
+      g.fillCircle(tail.x, tail.y, Math.max(1.2, stickThickness * 0.35));
+      g.fillStyle(palette.highlight, alpha * 0.55);
+      for (let i = 0; i < points.length - 1; i++) {
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const steps = Math.max(1, Math.floor(segLen / Math.max(4, stickThickness * 1.3)));
+        for (let s = 1; s < steps; s++) {
+          const t = s / steps;
+          g.fillCircle(p1.x + (p2.x - p1.x) * t, p1.y + (p2.y - p1.y) * t, Math.max(0.9, stickThickness * 0.24));
+        }
+      }
+
+      // Broad triangular viper head + slit eyes + forked crimson tongue
+      const cheekW = headWing * 1.08;
+      g.fillStyle(palette.main, alpha);
+      g.fillTriangle(
+        tipX + vec.x * 1.5,
+        tipY + vec.y * 1.5,
+        headBase.x + perpX * cheekW,
+        headBase.y + perpY * cheekW,
+        headBase.x - perpX * cheekW,
+        headBase.y - perpY * cheekW
+      );
+      const eyeOffset = cheekW * 0.48;
+      const eyeR = Math.max(1.2, stickThickness * 0.27);
+      const eyePosX = headBase.x + vec.x * (headLen * 0.38);
+      const eyePosY = headBase.y + vec.y * (headLen * 0.38);
+      g.fillStyle(0xfef08a, alpha);
+      g.fillCircle(eyePosX + perpX * eyeOffset, eyePosY + perpY * eyeOffset, eyeR);
+      g.fillCircle(eyePosX - perpX * eyeOffset, eyePosY - perpY * eyeOffset, eyeR);
+      g.fillStyle(0x09090b, alpha);
+      g.fillRect(eyePosX + perpX * eyeOffset - 0.5, eyePosY + perpY * eyeOffset - eyeR * 0.7, 1, eyeR * 1.4);
+      g.fillRect(eyePosX - perpX * eyeOffset - 0.5, eyePosY - perpY * eyeOffset - eyeR * 0.7, 1, eyeR * 1.4);
+
+      const tongueFlick = motionPhase > 0 ? 0.65 + 0.45 * Math.sin(motionPhase * 2.2) : 1;
+      const tongueLen = Math.max(3.5, headLen * 0.55 * tongueFlick);
+      const tEndX = tipX + vec.x * tongueLen;
+      const tEndY = tipY + vec.y * tongueLen;
+      g.lineStyle(Math.max(1, stickThickness * 0.22), 0xf43f5e, alpha);
+      g.lineBetween(tipX, tipY, tEndX, tEndY);
+      g.lineBetween(tEndX, tEndY, tEndX + vec.x * 2.2 + perpX * 2.4, tEndY + vec.y * 2.2 + perpY * 2.4);
+      g.lineBetween(tEndX, tEndY, tEndX + vec.x * 2.2 - perpX * 2.4, tEndY + vec.y * 2.2 - perpY * 2.4);
+    } else if (this.skin.style === 'spider') {
+      // Abdomen near rear of head + cephalothorax + 8 jointed arachnid legs + fangs
+      const abdX = headBase.x - vec.x * (stickThickness * 1.4);
+      const abdY = headBase.y - vec.y * (stickThickness * 1.4);
+      const abdR = Math.max(2.4, stickThickness * 0.78);
+      g.fillStyle(palette.shadow, alpha);
+      g.fillCircle(abdX, abdY, abdR);
+      g.fillStyle(0xf43f5e, alpha * 0.9);
+      g.fillCircle(abdX, abdY, abdR * 0.42);
+
+      // 4 pairs of 2-segment jointed legs (animated scuttling gait when moving)
+      const legReach = Math.max(4, stickThickness * 1.35);
+      g.lineStyle(Math.max(1, stickThickness * 0.22), palette.highlight, alpha * 0.92);
+      const legAngles = [-0.65, -0.2, 0.25, 0.7];
+      for (let li = 0; li < legAngles.length; li++) {
+        const a = legAngles[li];
+        const anchorX = headBase.x - vec.x * (stickThickness * (0.4 + a * 0.5));
+        const anchorY = headBase.y - vec.y * (stickThickness * (0.4 + a * 0.5));
+        const kneeDist = legReach * 0.68;
+        const tipDist = legReach * 1.05;
+        for (const side of [-1, 1]) {
+          const stride =
+            motionPhase > 0
+              ? Math.sin(motionPhase * 1.8 + li * 1.4 + (side > 0 ? 0 : Math.PI)) * (stickThickness * 0.48)
+              : 0;
+          const kx = anchorX + perpX * side * kneeDist + vec.x * (a * stickThickness * 0.7 + stride * 0.5);
+          const ky = anchorY + perpY * side * kneeDist + vec.y * (a * stickThickness * 0.7 + stride * 0.5);
+          const fx = anchorX + perpX * side * tipDist + vec.x * (a * stickThickness * 1.35 + stride);
+          const fy = anchorY + perpY * side * tipDist + vec.y * (a * stickThickness * 1.35 + stride);
+          g.lineBetween(anchorX, anchorY, kx, ky);
+          g.lineBetween(kx, ky, fx, fy);
+        }
+      }
+
+      // Clustered eyes & twin curved fangs
+      const eyeX = headBase.x + vec.x * (headLen * 0.35);
+      const eyeY = headBase.y + vec.y * (headLen * 0.35);
+      g.fillStyle(0xffffff, alpha);
+      g.fillCircle(eyeX + perpX * 1.7, eyeY + perpY * 1.7, Math.max(1, stickThickness * 0.22));
+      g.fillCircle(eyeX - perpX * 1.7, eyeY - perpY * 1.7, Math.max(1, stickThickness * 0.22));
+      g.lineStyle(Math.max(1, stickThickness * 0.2), 0xfef08a, alpha);
+      g.lineBetween(tipX + perpX * 1.2, tipY + perpY * 1.2, tipX + vec.x * 2.5 + perpX * 0.4, tipY + vec.y * 2.5 + perpY * 0.4);
+      g.lineBetween(tipX - perpX * 1.2, tipY - perpY * 1.2, tipX + vec.x * 2.5 - perpX * 0.4, tipY + vec.y * 2.5 - perpY * 0.4);
+    } else if (this.skin.style === 'scorpion') {
+      // Segmented exoskeleton ridges along body
+      g.fillStyle(palette.shadow, alpha * 0.7);
+      for (let i = 0; i < points.length - 1; i++) {
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        const mx = (p1.x + p2.x) * 0.5;
+        const my = (p1.y + p2.y) * 0.5;
+        g.fillCircle(mx, my, Math.max(1, stickThickness * 0.32));
+      }
+
+      // 3 pairs of jointed desert scorpion legs (tripod scuttling gait when moving)
+      const legLen = Math.max(3.5, stickThickness * 1.1);
+      g.lineStyle(Math.max(1, stickThickness * 0.2), palette.shadow, alpha * 0.9);
+      const offsets = [0.2, 0.85, 1.5];
+      for (let oi = 0; oi < offsets.length; oi++) {
+        const offset = offsets[oi];
+        const bx = headBase.x - vec.x * (offset * stickThickness);
+        const by = headBase.y - vec.y * (offset * stickThickness);
+        for (const side of [-1, 1]) {
+          const stride =
+            motionPhase > 0
+              ? Math.sin(motionPhase * 1.6 + oi * 1.8 + (side > 0 ? 0 : Math.PI)) * (stickThickness * 0.42)
+              : 0;
+          const kx = bx + perpX * side * (legLen * 0.65) + vec.x * (stride * 0.5);
+          const ky = by + perpY * side * (legLen * 0.65) + vec.y * (stride * 0.5);
+          const fx = bx + perpX * side * legLen - vec.x * (1.5 - stride);
+          const fy = by + perpY * side * legLen - vec.y * (1.5 - stride);
+          g.lineBetween(bx, by, kx, ky);
+          g.lineBetween(kx, ky, fx, fy);
+        }
+      }
+
+      // Curved crab-like pincer claws flanking the head (snapping when moving)
+      const pinchFactor = motionPhase > 0 ? 0.55 + 0.45 * Math.sin(motionPhase * 1.4) : 1;
+      const clawSpread = headWing * (0.95 + 0.35 * pinchFactor);
+      const elbowX1 = headBase.x + vec.x * (headLen * 0.45) + perpX * clawSpread;
+      const elbowY1 = headBase.y + vec.y * (headLen * 0.45) + perpY * clawSpread;
+      const elbowX2 = headBase.x + vec.x * (headLen * 0.45) - perpX * clawSpread;
+      const elbowY2 = headBase.y + vec.y * (headLen * 0.45) - perpY * clawSpread;
+      g.lineStyle(Math.max(1.3, stickThickness * 0.32), palette.highlight, alpha);
+      g.lineBetween(headBase.x + perpX * (headWing * 0.45), headBase.y + perpY * (headWing * 0.45), elbowX1, elbowY1);
+      g.lineBetween(elbowX1, elbowY1, tipX + vec.x * 2 + perpX * (clawSpread * 0.35 * pinchFactor), tipY + vec.y * 2 + perpY * (clawSpread * 0.35 * pinchFactor));
+      g.lineBetween(headBase.x - perpX * (headWing * 0.45), headBase.y - perpY * (headWing * 0.45), elbowX2, elbowY2);
+      g.lineBetween(elbowX2, elbowY2, tipX + vec.x * 2 - perpX * (clawSpread * 0.35 * pinchFactor), tipY + vec.y * 2 - perpY * (clawSpread * 0.35 * pinchFactor));
+
+      // Bulbous venom gland + swaying sharp stinger barb at tail
+      const tail = points[0];
+      const tailSway = motionPhase > 0 ? Math.sin(motionPhase * 1.2) * (stickThickness * 0.35) : 0;
+      g.fillStyle(0xf43f5e, alpha);
+      g.fillCircle(tail.x + perpX * tailSway, tail.y + perpY * tailSway, Math.max(1.8, stickThickness * 0.52));
+      g.lineStyle(Math.max(1.1, stickThickness * 0.24), 0xfef08a, alpha);
+      g.lineBetween(
+        tail.x + perpX * tailSway,
+        tail.y + perpY * tailSway,
+        tail.x + perpX * (stickThickness * 0.7 + tailSway),
+        tail.y + perpY * (stickThickness * 0.7 + tailSway)
+      );
+    }
   }
 
   private slicePolyline(
@@ -597,12 +769,24 @@ export class ArrowEscapeScene extends Phaser.Scene {
       ease: 'Cubic.easeIn',
       onUpdate: () => {
         animG.clear();
-        const sliced = this.slicePolyline(fullPath, state.dist, state.dist + bodyLength);
+        let sliced = this.slicePolyline(fullPath, state.dist, state.dist + bodyLength);
+        const motionPhase = state.dist * 0.14;
+        if (this.skin.style === 'snake' && sliced.length >= 2) {
+          // Real lateral S-wave snake slither during movement
+          const perpX = -vec.y;
+          const perpY = vec.x;
+          const amp = Math.max(1.8, this.cellSize * 0.22);
+          sliced = sliced.map((pt, idx) => {
+            const taper = idx === sliced.length - 1 ? 0.35 : 1;
+            const wave = Math.sin(motionPhase * 1.4 - idx * 1.15) * amp * taper;
+            return { x: pt.x + perpX * wave, y: pt.y + perpY * wave };
+          });
+        }
         const fade =
           state.dist > exitDistance * 0.85
             ? Math.max(0, 1 - (state.dist - exitDistance * 0.85) / (exitDistance * 0.15))
             : 1;
-        this.drawThinTubeArrow(animG, sliced, arrow.direction, palette, fade, true);
+        this.drawThinTubeArrow(animG, sliced, arrow.direction, palette, fade, true, motionPhase);
       },
       onComplete: () => {
         animG.destroy();

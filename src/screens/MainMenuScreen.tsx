@@ -13,6 +13,7 @@ import {
   ChartStatsIcon,
   CheckBadgeIcon,
   CoinIcon,
+  FlameGlyphIcon,
   GiftRewardIcon,
   GuideBookIcon,
   PaletteShopIcon,
@@ -29,6 +30,7 @@ export type AppScreen =
   | 'menu'
   | 'gameplay'
   | 'daily'
+  | 'rapidfire'
   | 'rewards'
   | 'achievements'
   | 'stats'
@@ -151,7 +153,20 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             </div>
           </div>
           <span className="font-mono-num" style={{ fontSize: 12, color: dailyDone ? '#34D399' : '#A78BFA', fontWeight: 700 }}>
-            {dailyDone ? 'DONE' : '+20'}
+            {dailyDone ? 'DONE' : '+10'}
+          </span>
+        </button>
+
+        <button className="hairline-row" onClick={() => onNavigate('rapidfire')}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <FlameGlyphIcon size={21} color="#FB7185" />
+            <div>
+              <div className="font-display" style={{ fontSize: 15, fontWeight: 700 }}>Rapid Fire</div>
+              <div style={{ fontSize: 12, color: '#71717A' }}>40s • Large complex board</div>
+            </div>
+          </div>
+          <span className="font-mono-num" style={{ fontSize: 12, color: '#FB7185', fontWeight: 700 }}>
+            +20
           </span>
         </button>
 

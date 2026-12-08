@@ -80,6 +80,51 @@ class SoundManager {
     this.playTone(720, 0.12, 'triangle', 0.07, 1180, 0.03);
   }
 
+  public playSnakeHiss() {
+    if (!this.soundEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const duration = 0.24;
+    const bufferSize = Math.floor(ctx.sampleRate * duration);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(3400, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(1600, ctx.currentTime + duration);
+    filter.Q.value = 3.2;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.28, ctx.currentTime + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start();
+    noise.stop(ctx.currentTime + duration + 0.02);
+  }
+
+  public playSpiderScurry() {
+    [1350, 1720, 1240, 1880].forEach((f, idx) => {
+      this.playTone(f, 0.045, 'square', 0.09, f * 0.7, idx * 0.032);
+    });
+  }
+
+  public playScorpionSnap() {
+    this.playTone(260, 0.06, 'sawtooth', 0.16, 120);
+    this.playTone(680, 0.14, 'triangle', 0.14, 1520, 0.035);
+  }
+
   public playBlocked() {
     this.playTone(150, 0.11, 'sawtooth', 0.09, 85);
     this.playTone(110, 0.12, 'triangle', 0.1, 70, 0.04);

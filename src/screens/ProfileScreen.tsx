@@ -81,7 +81,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'What are my privacy rights and options?',
-    a: 'All game progress, stats, and skill profiles are stored locally on your device. You can manage ad personalization and analytics under Privacy Preferences or delete all data anytime under Privacy Rights.',
+    a: 'All game progress, stats, and skill profiles are stored locally on your device. You can manage gameplay analytics under Privacy Preferences or delete all data anytime under Privacy Rights.',
   },
 ];
 
@@ -139,7 +139,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const rank = getPlayerRank(completed);
   const logs = save.activityLog ?? [];
   const privacy = save.privacyPreferences ?? {
-    personalizedAds: false,
     analyticsEnabled: true,
     crashDiagnostics: true,
   };
@@ -533,11 +532,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <div style={{ flexShrink: 0 }}>
             {(
               [
-                {
-                  key: 'personalizedAds',
-                  label: 'Personalized Rewarded Ads',
-                  desc: 'Allow relevant ad suggestions when watching optional rewarded ads.',
-                },
                 {
                   key: 'analyticsEnabled',
                   label: 'Gameplay & Speed Analytics',

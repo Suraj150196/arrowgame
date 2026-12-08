@@ -55,8 +55,8 @@ export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
           </h3>
           <p style={{ margin: '0 0 20px', fontSize: 14, color: '#A1A1AA', lineHeight: 1.6 }}>
             {completedToday
-              ? 'You conquered today’s puzzle and claimed the +20 Coin reward. Replaying does not grant extra coins — come back tomorrow for a fresh challenge!'
-              : `Solve Matrix #${dailyLevelId} today to earn a +20 Coin bonus and boost your Daily Challenger streak.`}
+              ? 'You conquered today’s puzzle and claimed the +10 Coin reward. Replaying does not grant extra coins — come back tomorrow for a fresh challenge!'
+              : `Solve Matrix #${dailyLevelId} today to earn a +10 Coin bonus and boost your Daily Challenger streak.`}
           </p>
 
           <div
@@ -76,7 +76,7 @@ export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
             }}
           >
             <CoinIcon size={15} />
-            <span>{completedToday ? 'Reward Claimed (+20 Coins)' : 'Bonus: +20 Coins'}</span>
+            <span>{completedToday ? 'Reward Claimed (+10 Coins)' : 'Bonus: +10 Coins'}</span>
           </div>
 
           <Button

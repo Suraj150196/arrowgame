@@ -3,7 +3,6 @@ import { haptics } from '../audio/haptics';
 import { soundManager } from '../audio/soundManager';
 import {
   BrokenHeartIcon,
-  CoinIcon,
   HeartIcon,
   HintIcon,
   PauseIcon,
@@ -21,9 +20,9 @@ import { PauseModal } from './PauseModal';
 interface GameplayScreenProps {
   level: LevelDef;
   isDailyChallenge?: boolean;
+  isRapidFire?: boolean;
   save: PlayerSaveData;
   onUpdateSettings: (partial: Partial<PlayerSaveData['settings']>) => void;
-  onSpendCoins: (amount: number) => boolean;
   onLevelCompleted: (stats: {
     stars: 1 | 2 | 3;
     timeSec: number;
@@ -43,9 +42,9 @@ interface GameplayScreenProps {
 export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   level,
   isDailyChallenge = false,
+  isRapidFire = false,
   save,
   onUpdateSettings,
-  onSpendCoins,
   onLevelCompleted,
   onLevelFailed,
   onNextLevel,
@@ -59,7 +58,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   const failureReportedRef = useRef(false);
   const undoCountRef = useRef(0);
 
-  const timeLimitSec = level.timeLimitSec ?? 30;
+  const timeLimitSec = isRapidFire ? 40 : (level.timeLimitSec ?? 30);
 
   const [remainingArrows, setRemainingArrows] = useState(() => session.getRemainingArrows());
   const [moves, setMoves] = useState(0);
@@ -68,7 +67,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   const [timeLeft, setTimeLeft] = useState(timeLimitSec);
   const [freeHintsLeft, setFreeHintsLeft] = useState(3);
   const [freeExtraTimeUsed, setFreeExtraTimeUsed] = useState(0);
-  const [dummyAd, setDummyAd] = useState<{ rewardType: 'hint' | 'time'; secondsLeft: number } | null>(null);
+  const [dummyAd, setDummyAd] = useState<{ rewardType: 'hint' | 'time' | 'heart'; secondsLeft: number } | null>(null);
   const [boardPlayable, setBoardPlayable] = useState(false);
   const [paused, setPaused] = useState(false);
   const [completionResult, setCompletionResult] = useState<{
@@ -140,11 +139,16 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
             showBanner('Ad Reward: Highlighted a clear arrow!');
           }
         }
-      } else {
+      } else if (reward === 'time') {
         soundManager.playCoin();
         haptics.success();
         setTimeLeft(20);
         showBanner('Ad Reward: +20s Extra Time!');
+      } else {
+        soundManager.playCoin();
+        haptics.success();
+        setHearts(1);
+        showBanner('Ad Reward: +1 Heart Restored!');
       }
       return;
     }
@@ -176,7 +180,15 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       setCanUndo(session.canUndo());
 
       if (result.success) {
-        soundManager.playArrowSlide();
+        if (save.activeSkinId === 'snake_viper') {
+          soundManager.playSnakeHiss();
+        } else if (save.activeSkinId === 'spider_widow') {
+          soundManager.playSpiderScurry();
+        } else if (save.activeSkinId === 'scorpion_sting') {
+          soundManager.playScorpionSnap();
+        } else {
+          soundManager.playArrowSlide();
+        }
         haptics.tap();
         const nextArrows = session.getRemainingArrows();
         setRemainingArrows(nextArrows);
@@ -243,6 +255,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       timeLeft,
       timeLimitSec,
       session,
+      save.activeSkinId,
       level.arrows.length,
       onLevelCompleted,
       showBanner,
@@ -352,10 +365,14 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
 
         <div style={{ textAlign: 'center', minWidth: 0 }}>
           <div className="font-display" style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.02em' }}>
-            {isDailyChallenge ? 'Daily Challenge' : `Level ${level.id}`}
+            {isDailyChallenge ? 'Daily Challenge' : isRapidFire ? 'Rapid Fire' : `Level ${level.id}`}
           </div>
-          <div style={{ fontSize: 11, fontWeight: 700, color: '#A1A1AA' }}>
-            {isDailyChallenge ? 'Special Puzzle' : `${level.difficulty} • ${level.cols}×${level.rows}`}
+          <div style={{ fontSize: 11, fontWeight: 700, color: isRapidFire ? '#FB7185' : '#A1A1AA' }}>
+            {isDailyChallenge
+              ? 'Special Puzzle'
+              : isRapidFire
+              ? `40s Complex • ${level.cols}×${level.rows}`
+              : `${level.difficulty} • ${level.cols}×${level.rows}`}
           </div>
         </div>
 
@@ -509,7 +526,11 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
               SPONSORED REWARD (DEMO AD)
             </div>
             <h2 className="font-display" style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>
-              {dummyAd.rewardType === 'hint' ? 'Unlocking +1 Free Hint' : 'Unlocking +20s Extra Time'}
+              {dummyAd.rewardType === 'hint'
+                ? 'Unlocking +1 Free Hint'
+                : dummyAd.rewardType === 'time'
+                ? 'Unlocking +20s Extra Time'
+                : 'Unlocking +1 Heart'}
             </h2>
             <p style={{ margin: 0, fontSize: 13, color: '#A1A1AA' }}>
               Reward will be granted automatically in{' '}
@@ -594,7 +615,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       )}
 
       {/* Out of Hearts Modal */}
-      {hearts <= 0 && !completionResult && (
+      {hearts <= 0 && !dummyAd && !completionResult && (
         <div className="modal-backdrop">
           <div className="mono-panel modal-panel" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'center' }}>
@@ -602,22 +623,14 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
             </div>
             <h2 className="font-display" style={{ margin: 0, fontSize: 23, fontWeight: 800 }}>Out of Hearts!</h2>
             <p style={{ margin: 0, fontSize: 13, color: '#A1A1AA', lineHeight: 1.5 }}>
-              Refill all 3 hearts to continue this puzzle, or restart for free.
+              All 3 hearts used! Watch a short ad to restore +1 Heart and continue, or restart for free.
             </p>
             <button
               className="btn-3d btn-amber"
-              disabled={save.coins < 50}
-              onClick={() => {
-                if (onSpendCoins(50)) {
-                  soundManager.playCoin();
-                  setHearts(3);
-                }
-              }}
+              onClick={() => setDummyAd({ rewardType: 'heart', secondsLeft: 3 })}
               style={{ padding: '13px 16px', fontSize: 15, minHeight: 48 }}
             >
-              <span>Refill Hearts (50</span>
-              <CoinIcon size={16} />
-              <span>)</span>
+              Watch Ad for +1 Heart
             </button>
             <button
               className="btn-3d btn-primary"

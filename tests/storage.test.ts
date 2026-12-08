@@ -26,4 +26,28 @@ describe('IndexedDB Persistence & Progression', () => {
     expect(loaded.coins).toBe(updated.coins);
     expect(loaded.levelProgress[1].bestTimeSec).toBe(14);
   });
+
+  it('keeps Forest unlocked by default and persists purchased/selected board themes', async () => {
+    await resetSaveData();
+    const initial = createDefaultSaveData();
+    expect(initial.unlockedThemes).toContain('forest_canopy');
+    expect(initial.unlockedThemes).not.toContain('ocean_abyss');
+    expect(initial.unlockedThemes).not.toContain('volcano_magma');
+    expect(initial.unlockedThemes).not.toContain('ice_kingdom');
+    expect(initial.unlockedThemes).not.toContain('cosmic_galaxy');
+
+    const withCoins = { ...initial, coins: 2000 };
+    const afterPurchase = {
+      ...withCoins,
+      coins: withCoins.coins - 1200,
+      unlockedThemes: [...withCoins.unlockedThemes, 'ocean_abyss'],
+      activeThemeId: 'ocean_abyss',
+    };
+    await persistSaveData(afterPurchase);
+
+    const reloaded = await loadSaveData();
+    expect(reloaded.coins).toBe(800);
+    expect(reloaded.unlockedThemes).toContain('ocean_abyss');
+    expect(reloaded.activeThemeId).toBe('ocean_abyss');
+  });
 });

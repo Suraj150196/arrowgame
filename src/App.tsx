@@ -4,6 +4,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { haptics } from './audio/haptics';
 import { soundManager } from './audio/soundManager';
 import { BOARD_THEMES } from './data/themes';
+import { ThemeBackdropEffects } from './components/ThemeBackdropEffects';
 import { generateProceduralLevel } from './engine/levelGenerator';
 import { LevelDef } from './engine/types';
 import { AppScreen, MainMenuScreen } from './screens/MainMenuScreen';
@@ -11,6 +12,7 @@ import { SplashScreen } from './screens/SplashScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { GameplayScreen } from './screens/GameplayScreen';
 import { DailyChallengeScreen } from './screens/DailyChallengeScreen';
+import { RapidFireScreen } from './screens/RapidFireScreen';
 import { RewardsScreen } from './screens/RewardsScreen';
 import { AchievementsScreen } from './screens/AchievementsScreen';
 import { StatsScreen } from './screens/StatsScreen';
@@ -34,6 +36,8 @@ export const App: React.FC = () => {
   const [screen, setScreen] = useState<AppScreen>('splash');
   const [activeLevelId, setActiveLevelId] = useState(1);
   const [isDailyMode, setIsDailyMode] = useState(false);
+  const [isRapidFireMode, setIsRapidFireMode] = useState(false);
+  const [rapidFireSeed, setRapidFireSeed] = useState(1);
   const levelCacheRef = useRef<Map<number, LevelDef>>(new Map());
   const seenSignaturesRef = useRef<Set<string>>(new Set());
 
@@ -64,9 +68,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     const backSub = CapApp.addListener('backButton', () => {
       setScreen((curr) => {
-        if (curr === 'gameplay') return isDailyMode ? 'daily' : 'menu';
+        if (curr === 'gameplay') return isDailyMode ? 'daily' : isRapidFireMode ? 'rapidfire' : 'menu';
         if (
           curr === 'daily' ||
+          curr === 'rapidfire' ||
           curr === 'rewards' ||
           curr === 'achievements' ||
           curr === 'stats' ||
@@ -93,12 +98,34 @@ export const App: React.FC = () => {
       backSub.then((h) => h.remove()).catch(() => {});
       stateSub.then((h) => h.remove()).catch(() => {});
     };
-  }, [isDailyMode, save?.settings.musicEnabled]);
+  }, [isDailyMode, isRapidFireMode, save?.settings.musicEnabled]);
 
   const activeTheme =
     BOARD_THEMES.find((t) => t.id === save?.activeThemeId) ?? BOARD_THEMES[0];
 
   const activeLevel = useMemo(() => {
+    if (isRapidFireMode) {
+      const rfId = 5000 + rapidFireSeed;
+      const cached = levelCacheRef.current.get(rfId);
+      if (cached) return cached;
+      const rfProfile = {
+        ...(save?.skillProfile ?? {
+          recentRecords: [],
+          recentSolvingTimes: [],
+          avgSolvingSpeedSecPerArrow: 1.4,
+          adaptiveDifficultyScore: 78,
+          bestSolvingTimeSec: null,
+          recentFailureCount: 0,
+          playerSkillRating: 1200,
+          lastScenario: 'fast' as const,
+        }),
+        adaptiveDifficultyScore: Math.max(76, save?.skillProfile?.adaptiveDifficultyScore ?? 76),
+      };
+      const generated = generateProceduralLevel(rfId, seenSignaturesRef.current, rfProfile);
+      generated.timeLimitSec = 40;
+      levelCacheRef.current.set(rfId, generated);
+      return generated;
+    }
     const cached = levelCacheRef.current.get(activeLevelId);
     if (cached) return cached;
     const generated = generateProceduralLevel(
@@ -108,16 +135,20 @@ export const App: React.FC = () => {
     );
     levelCacheRef.current.set(activeLevelId, generated);
     return generated;
-  }, [activeLevelId, save?.skillProfile]);
+  }, [activeLevelId, isRapidFireMode, rapidFireSeed, save?.skillProfile]);
 
   const handleSplashReady = useCallback(() => {
     if (!save) return;
     setScreen(save.onboardingCompleted ? 'menu' : 'onboarding');
   }, [save]);
 
-  const handleStartLevel = (levelId: number, daily = false) => {
+  const handleStartLevel = (levelId: number, daily = false, rapidFire = false) => {
     setActiveLevelId(levelId);
     setIsDailyMode(daily);
+    setIsRapidFireMode(rapidFire);
+    if (rapidFire) {
+      setRapidFireSeed((n) => n + 1);
+    }
     setScreen('gameplay');
   };
 
@@ -133,6 +164,10 @@ export const App: React.FC = () => {
         <div className="ambient-orb orb-1" />
         <div className="ambient-orb orb-2" />
       </div>
+      <ThemeBackdropEffects
+        themeId={activeTheme.id}
+        enabled={save?.settings.highQualityEffects ?? true}
+      />
 
       <div className="mobile-viewport">
         {(!save || screen === 'splash') && (
@@ -158,22 +193,14 @@ export const App: React.FC = () => {
 
         {save && screen === 'gameplay' && activeLevel && (
           <GameplayScreen
-            key={`${activeLevel.id}-${isDailyMode ? 'daily' : 'main'}`}
+            key={`${activeLevel.id}-${isDailyMode ? 'daily' : isRapidFireMode ? `rf-${rapidFireSeed}` : 'main'}`}
             level={activeLevel}
             isDailyChallenge={isDailyMode}
+            isRapidFire={isRapidFireMode}
             save={save}
             onUpdateSettings={(partial) =>
               updateSave((s) => ({ ...s, settings: { ...s.settings, ...partial } }))
             }
-            onSpendCoins={(amount) => {
-              let ok = false;
-              updateSave((s) => {
-                if (s.coins < amount) return s;
-                ok = true;
-                return { ...s, coins: s.coins - amount };
-              });
-              return ok;
-            }}
             onLevelCompleted={({
               stars,
               timeSec,
@@ -191,7 +218,7 @@ export const App: React.FC = () => {
                 if (isDailyMode) {
                   const today = getTodayDateStr();
                   const firstDailyToday = !s.completedDailyDates.includes(today);
-                  earned = firstDailyToday ? 20 : 0;
+                  earned = firstDailyToday ? 10 : 0;
                   return {
                     ...s,
                     coins: s.coins + earned,
@@ -212,6 +239,26 @@ export const App: React.FC = () => {
                       dailyChallengesCompleted: firstDailyToday
                         ? s.stats.dailyChallengesCompleted + 1
                         : s.stats.dailyChallengesCompleted,
+                    },
+                  };
+                }
+                if (isRapidFireMode) {
+                  earned = 20;
+                  return {
+                    ...s,
+                    coins: s.coins + earned,
+                    activityLog: appendActivityLog(s.activityLog, {
+                      type: 'daily',
+                      title: 'Rapid Fire Cleared!',
+                      detail: `40s Complex Board • ${moves} moves`,
+                      coinsDelta: earned,
+                    }),
+                    stats: {
+                      ...s.stats,
+                      totalMoves: s.stats.totalMoves + moves,
+                      totalArrowsCleared: s.stats.totalArrowsCleared + arrowsCleared,
+                      totalTimePlayedSec: s.stats.totalTimePlayedSec + timeSec,
+                      rapidFireCompleted: (s.stats.rapidFireCompleted ?? 0) + 1,
                     },
                   };
                 }
@@ -239,12 +286,16 @@ export const App: React.FC = () => {
               return { coinsEarned: earned, unlockedAchievementTitle };
             }}
             onLevelFailed={() => {
-              if (!isDailyMode) {
+              if (!isDailyMode && !isRapidFireMode) {
                 updateSave((s) => recordLevelFailure(s));
               }
             }}
             onNextLevel={() => {
-              setActiveLevelId((curr) => curr + 1);
+              if (isRapidFireMode) {
+                setRapidFireSeed((n) => n + 1);
+              } else {
+                setActiveLevelId((curr) => curr + 1);
+              }
             }}
             onExitToMenu={() => setScreen('menu')}
           />
@@ -253,7 +304,15 @@ export const App: React.FC = () => {
         {save && screen === 'daily' && (
           <DailyChallengeScreen
             save={save}
-            onStartDaily={(id) => handleStartLevel(id, true)}
+            onStartDaily={(id) => handleStartLevel(id, true, false)}
+            onBack={() => setScreen('menu')}
+          />
+        )}
+
+        {save && screen === 'rapidfire' && (
+          <RapidFireScreen
+            save={save}
+            onStartRapidFire={() => handleStartLevel(save.currentLevel, false, true)}
             onBack={() => setScreen('menu')}
           />
         )}
@@ -382,7 +441,6 @@ export const App: React.FC = () => {
                 ...s,
                 privacyPreferences: {
                   ...(s.privacyPreferences ?? {
-                    personalizedAds: false,
                     analyticsEnabled: true,
                     crashDiagnostics: true,
                   }),
