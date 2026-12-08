@@ -6,6 +6,7 @@ import {
   PlayerSaveData,
 } from '../storage/db';
 import { getDifficultyForLevel } from '../engine/levelGenerator';
+import { AvatarBadge } from '../components/AvatarBadge';
 import { Button } from '../components/Button';
 import {
   BrandLogo,
@@ -18,7 +19,6 @@ import {
   GuideBookIcon,
   PaletteShopIcon,
   PlayIcon,
-  ProfileIcon,
   SettingsIcon,
   StarIcon,
   TrophyIcon,
@@ -57,33 +57,59 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   const today = getTodayDateStr();
   const dailyDone = save.completedDailyDates.includes(today);
   const rewardReady = save.lastDailyLoginDate !== today;
+  const chapterPct = Math.min(100, ((completedCount % 10) || (completedCount > 0 ? 10 : 0)) * 10);
 
   return (
-    <div className="screen-enter scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div className="screen-enter scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-          <BrandLogo size={42} />
-          <div>
-            <div className="font-display" style={{ fontSize: 18, fontWeight: 900, letterSpacing: '-0.025em', lineHeight: 1.1 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <BrandLogo size={46} />
+          <div style={{ minWidth: 0 }}>
+            <div
+              className="font-display"
+              style={{
+                fontSize: 18,
+                fontWeight: 900,
+                letterSpacing: '-0.025em',
+                lineHeight: 1.1,
+                whiteSpace: 'nowrap',
+              }}
+            >
               Arrow Escape
             </div>
-            <div style={{ fontSize: 10, fontWeight: 700, color: '#71717A', letterSpacing: '0.18em', marginTop: 2 }}>
+            <div
+              style={{
+                fontSize: 10,
+                fontWeight: 800,
+                color: 'var(--theme-accent)',
+                letterSpacing: '0.18em',
+                marginTop: 2,
+                opacity: 0.85,
+              }}
+            >
               ULTIMATE
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div className="coin-pill">
-            <CoinIcon size={14} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <button
+            type="button"
+            className="coin-pill"
+            onClick={() => onNavigate('shop')}
+            aria-label={`Coins: ${save.coins}. Open Theme Shop`}
+            style={{ cursor: 'pointer' }}
+          >
+            <CoinIcon size={15} />
             <span>{save.coins}</span>
-          </div>
+          </button>
           <button
             aria-label="Profile"
             className="icon-circle-btn"
             onClick={() => onNavigate('profile')}
+            style={{ padding: 0, overflow: 'hidden' }}
           >
-            <ProfileIcon size={18} color="#FFFFFF" />
+            <AvatarBadge avatarId={save.activeAvatarId} size={40} highlightBorder={false} />
           </button>
           <button
             aria-label="Settings"
@@ -95,43 +121,60 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
         </div>
       </div>
 
-      {/* Hero Section (Clean Monochrome, no heavy box clutter) */}
+      {/* Hero Play Card (Subtle Theme-Aware Glass Surface) */}
       <div
-        className="stagger-item"
+        className="glass-surface stagger-item"
         style={{
-          padding: '18px 0 20px',
-          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+          padding: '18px 18px 18px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 14,
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <span
             style={{
               fontSize: 11,
               fontWeight: 700,
-              color: '#A1A1AA',
-              letterSpacing: '0.14em',
+              color: 'var(--text-secondary)',
+              letterSpacing: '0.12em',
               textTransform: 'uppercase',
             }}
           >
-            INFINITE MODE • {currentDifficulty}
+            Infinite • {currentDifficulty}
           </span>
-          <span className="font-mono-num" style={{ fontSize: 12, color: '#A1A1AA', fontWeight: 700 }}>
+          <span
+            className="font-mono-num"
+            style={{
+              fontSize: 11,
+              color: 'var(--theme-accent)',
+              fontWeight: 700,
+              padding: '3px 9px',
+              borderRadius: 999,
+              background: 'rgba(var(--theme-accent-rgb), 0.12)',
+              border: '1px solid rgba(var(--theme-accent-rgb), 0.22)',
+            }}
+          >
             {completedCount} Cleared
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 14 }}>
-          <div className="font-display" style={{ fontSize: 36, fontWeight: 900, letterSpacing: '-0.03em', lineHeight: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+          <div className="font-display" style={{ fontSize: 34, fontWeight: 900, letterSpacing: '-0.03em', lineHeight: 1 }}>
             Level {save.currentLevel}
           </div>
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#71717A', letterSpacing: '0.04em' }}>
-            {currentDifficulty}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <StarIcon size={15} filled />
+            <span className="font-mono-num" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>
+              {totalStars}
+            </span>
+          </div>
         </div>
 
-        <div className="progress-track" style={{ marginBottom: 18 }}>
-          <div className="progress-fill" style={{ width: `${Math.min(100, ((completedCount % 10) || (completedCount > 0 ? 10 : 0)) * 10)}%` }} />
+        <div>
+          <div className="progress-track">
+            <div className="progress-fill" style={{ width: `${chapterPct}%` }} />
+          </div>
         </div>
 
         <Button fullWidth size="lg" variant="primary" onClick={onContinueGame}>
@@ -140,14 +183,20 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
         </Button>
       </div>
 
-      {/* Open-Air Hairline Navigation List (No boxes everywhere) */}
-      <div className="stagger-item" style={{ animationDelay: '0.05s' }}>
+      {/* Modes & Progression List */}
+      <div
+        className="glass-surface stagger-item"
+        style={{
+          animationDelay: '0.05s',
+          padding: '4px 14px',
+        }}
+      >
         <button className="hairline-row" onClick={() => onNavigate('daily')}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             {dailyDone ? <CheckBadgeIcon size={21} color="#34D399" /> : <CalendarDailyIcon size={21} color="#A78BFA" />}
             <div>
               <div className="font-display" style={{ fontSize: 15, fontWeight: 700 }}>Daily Challenge</div>
-              <div style={{ fontSize: 12, color: dailyDone ? '#34D399' : '#71717A' }}>
+              <div style={{ fontSize: 12, color: dailyDone ? '#34D399' : 'var(--text-secondary)' }}>
                 {dailyDone ? 'Completed today' : 'Fresh daily matrix'}
               </div>
             </div>
@@ -162,7 +211,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             <FlameGlyphIcon size={21} color="#FB7185" />
             <div>
               <div className="font-display" style={{ fontSize: 15, fontWeight: 700 }}>Rapid Fire</div>
-              <div style={{ fontSize: 12, color: '#71717A' }}>30s • Large complex board</div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>30s • Large complex board</div>
             </div>
           </div>
           <span className="font-mono-num" style={{ fontSize: 12, color: '#FB7185', fontWeight: 700 }}>
@@ -177,86 +226,110 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
               <div className="font-display" style={{ fontSize: 15, fontWeight: 700 }}>
                 {rewardReady ? 'Claim Daily Reward' : 'Rewards'}
               </div>
-              <div style={{ fontSize: 12, color: rewardReady ? '#FBBF24' : '#71717A' }}>
+              <div style={{ fontSize: 12, color: rewardReady ? '#FBBF24' : 'var(--text-secondary)' }}>
                 {rewardReady ? 'Daily bonus ready' : `${save.dailyLoginStreak} day streak`}
               </div>
             </div>
           </div>
-          <span className="font-mono-num" style={{ fontSize: 12, color: rewardReady ? '#FBBF24' : '#71717A', fontWeight: 700 }}>
+          <span className="font-mono-num" style={{ fontSize: 12, color: rewardReady ? '#FBBF24' : 'var(--text-secondary)', fontWeight: 700 }}>
             {rewardReady ? 'READY' : `${save.dailyLoginStreak}D`}
           </span>
         </button>
 
-        <button className="hairline-row" onClick={() => onNavigate('shop')}>
+        <button className="hairline-row" style={{ borderBottom: 'none' }} onClick={() => onNavigate('shop')}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <PaletteShopIcon size={21} color="#34D399" />
             <div>
               <div className="font-display" style={{ fontSize: 15, fontWeight: 700 }}>Theme Shop</div>
-              <div style={{ fontSize: 12, color: '#71717A' }}>Board themes &amp; colorful arrow skins</div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Board themes &amp; colorful arrow skins</div>
             </div>
           </div>
-          <span className="font-mono-num" style={{ fontSize: 12, color: '#A1A1AA' }}>
+          <span className="font-mono-num" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
             {save.unlockedThemes.length + save.unlockedSkins.length}
           </span>
         </button>
       </div>
 
-      {/* Minimal Utility Bar */}
+      {/* Utility Bar */}
       <div
         className="stagger-item"
         style={{
           animationDelay: '0.1s',
           display: 'grid',
           gridTemplateColumns: '1fr 1fr 1fr',
-          gap: 8,
-          paddingTop: 4,
+          gap: 10,
         }}
       >
         <button
-          className="hairline-row"
+          className="glass-card"
           onClick={() => onNavigate('achievements')}
-          style={{ flexDirection: 'column', justifyContent: 'center', gap: 6, borderBottom: 'none', padding: '10px 4px' }}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 7,
+            padding: '13px 8px',
+            minHeight: 72,
+            color: 'var(--text-primary)',
+            cursor: 'pointer',
+          }}
         >
-          <TrophyIcon size={19} color="#FBBF24" />
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#D4D4D8' }}>Trophies</span>
+          <TrophyIcon size={20} color="#FBBF24" />
+          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.01em' }}>Trophies</span>
         </button>
         <button
-          className="hairline-row"
+          className="glass-card"
           onClick={() => onNavigate('stats')}
-          style={{ flexDirection: 'column', justifyContent: 'center', gap: 6, borderBottom: 'none', padding: '10px 4px' }}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 7,
+            padding: '13px 8px',
+            minHeight: 72,
+            color: 'var(--text-primary)',
+            cursor: 'pointer',
+          }}
         >
-          <ChartStatsIcon size={19} color="#FB7185" />
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#D4D4D8' }}>Statistics</span>
+          <ChartStatsIcon size={20} color="#FB7185" />
+          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.01em' }}>Statistics</span>
         </button>
         <button
-          className="hairline-row"
+          className="glass-card"
           onClick={() => onNavigate('howtoplay')}
-          style={{ flexDirection: 'column', justifyContent: 'center', gap: 6, borderBottom: 'none', padding: '10px 4px' }}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 7,
+            padding: '13px 8px',
+            minHeight: 72,
+            color: 'var(--text-primary)',
+            cursor: 'pointer',
+          }}
         >
-          <GuideBookIcon size={19} color="#A78BFA" />
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#D4D4D8' }}>How to Play</span>
+          <GuideBookIcon size={20} color="#A78BFA" />
+          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.01em' }}>How to Play</span>
         </button>
       </div>
 
-      {/* Star Summary Footer */}
+      {/* Footer */}
       <div
         style={{
-          padding: '12px 2px 4px',
-          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+          padding: '8px 4px 2px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          color: 'var(--text-muted)',
+          fontSize: 11,
+          fontWeight: 600,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-          <StarIcon size={17} filled />
-          <span className="font-mono-num" style={{ fontSize: 12, fontWeight: 700, color: '#E4E4E7' }}>
-            {totalStars} Stars Earned
-          </span>
-        </div>
-        <span style={{ fontSize: 11, fontWeight: 600, color: '#71717A', letterSpacing: '0.04em' }}>
-          OFFLINE READY
-        </span>
+        <span>{totalStars} Stars Earned</span>
+        <span style={{ letterSpacing: '0.06em' }}>OFFLINE READY</span>
       </div>
     </div>
   );

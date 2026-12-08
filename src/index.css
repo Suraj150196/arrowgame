@@ -1,6 +1,16 @@
 :root {
   --bg-top: #000000;
   --bg-bottom: #08080a;
+  --theme-accent: #e4e4e7;
+  --theme-accent-rgb: 228, 228, 231;
+  --theme-glow: #ffffff;
+  --theme-glow-rgb: 255, 255, 255;
+  --theme-surface-rgb: 14, 14, 18;
+  --theme-border-rgb: 63, 63, 70;
+  --theme-glass-bg: rgba(14, 14, 18, 0.58);
+  --theme-glass-elevated: rgba(24, 24, 30, 0.68);
+  --theme-glass-border: rgba(255, 255, 255, 0.12);
+  --theme-panel-bg: rgba(11, 11, 15, 0.92);
   --surface: #0b0b0e;
   --surface-elevated: #131318;
   --surface-strong: #0e0e12;
@@ -8,7 +18,7 @@
   --border-bright: rgba(255, 255, 255, 0.16);
   --text-primary: #ffffff;
   --text-secondary: #a1a1aa;
-  --text-muted: #52525b;
+  --text-muted: #71717a;
   --accent-white: #ffffff;
   --accent-cyan: #38bdf8;
   --accent-emerald: #34d399;
@@ -118,7 +128,7 @@ button:focus-visible {
 .ambient-orb.orb-1 {
   width: 320px;
   height: 320px;
-  background: radial-gradient(circle, #ffffff 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(var(--theme-accent-rgb), 0.7) 0%, transparent 70%);
   top: -120px;
   left: -80px;
 }
@@ -126,7 +136,7 @@ button:focus-visible {
 .ambient-orb.orb-2 {
   width: 300px;
   height: 300px;
-  background: radial-gradient(circle, #a1a1aa 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(var(--theme-glow-rgb), 0.55) 0%, transparent 70%);
   bottom: -120px;
   right: -80px;
   animation-delay: -8s;
@@ -137,13 +147,37 @@ button:focus-visible {
   100% { transform: translate(18px, 24px) scale(1.06); }
 }
 
-/* Clean monochrome surfaces (used sparingly, not everywhere) */
+/* Subtle theme-aware glassmorphism surfaces */
+.glass-surface {
+  position: relative;
+  background: var(--theme-glass-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--theme-glass-border);
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+.glass-card {
+  position: relative;
+  background: var(--theme-glass-elevated);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(var(--theme-accent-rgb), 0.16);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  transition: background 0.25s ease, border-color 0.25s ease, transform 0.16s ease;
+}
+
 .mono-panel {
   position: relative;
-  background: #09090c;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--theme-panel-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--theme-glass-border);
   border-radius: 22px;
-  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.78);
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.72);
 }
 
 /* Open-air hairline list rows (replaces boxy cards) */
@@ -235,9 +269,11 @@ button:focus-visible {
 }
 
 .btn-glass {
-  background: #121216;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 3px 0 #050507;
+  background: var(--theme-glass-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--theme-glass-border);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
   color: #ffffff;
 }
 
@@ -340,15 +376,20 @@ button:focus-visible {
   padding: 12px 18px 10px;
   gap: 12px;
   flex-shrink: 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(var(--theme-accent-rgb), 0.12);
+  background: rgba(var(--theme-surface-rgb), 0.35);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .icon-circle-btn {
   width: 42px;
   height: 42px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: #0d0d11;
+  border: 1px solid var(--theme-glass-border);
+  background: var(--theme-glass-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -360,7 +401,7 @@ button:focus-visible {
 
 .icon-circle-btn:active {
   transform: scale(0.9);
-  background: #18181f;
+  background: var(--theme-glass-elevated);
 }
 
 .coin-pill {
@@ -370,8 +411,10 @@ button:focus-visible {
   min-height: 36px;
   padding: 4px 12px;
   border-radius: 999px;
-  background: #101014;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--theme-glass-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--theme-glass-border);
   color: #ffffff;
   font-family: var(--font-mono);
   font-weight: 700;
@@ -390,7 +433,7 @@ button:focus-visible {
 .progress-fill {
   height: 100%;
   border-radius: 99px;
-  background: #ffffff;
+  background: var(--theme-accent);
   transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -451,16 +494,21 @@ button:focus-visible {
 
 /* Segmented tab control */
 .segmented-control {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
   padding: 4px;
   border-radius: 14px;
-  background: #0d0d11;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--theme-glass-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--theme-glass-border);
 }
 
 .segmented-tab {
+  position: relative;
+  z-index: 1;
   min-height: 38px;
   border: none;
   border-radius: 10px;
@@ -468,17 +516,33 @@ button:focus-visible {
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
+  transition: background 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease, transform 0.14s ease;
 }
 
 .segmented-tab.active {
-  background: #ffffff;
-  color: #000000;
+  background: var(--theme-accent);
+  color: #09090b;
 }
 
 .segmented-tab:not(.active) {
   background: transparent;
   color: var(--text-secondary);
+}
+
+.tab-panel-enter {
+  will-change: transform, opacity;
+  animation: tabPanelIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes tabPanelIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 @media (max-width: 375px) {
@@ -495,6 +559,7 @@ button:focus-visible {
   .screen-enter,
   .screen-exit,
   .stagger-item,
+  .tab-panel-enter,
   .star-pop,
   .modal-backdrop,
   .modal-panel,
@@ -503,7 +568,10 @@ button:focus-visible {
   }
   .btn-3d,
   .progress-fill,
-  .hairline-row {
+  .hairline-row,
+  .glass-surface,
+  .glass-card,
+  .segmented-tab {
     transition: none !important;
   }
 }

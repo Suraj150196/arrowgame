@@ -34,6 +34,9 @@ export class ArrowEscapeScene extends Phaser.Scene {
   private isCreated = false;
   private isAssembling = false;
   private assemblyTimer: Phaser.Time.TimerEvent | null = null;
+  private assemblyTween: Phaser.Tweens.Tween | null = null;
+  private lastScaleW = 0;
+  private lastScaleH = 0;
 
   // Camera zoom & pan state
   private isPinching = false;
@@ -96,7 +99,14 @@ export class ArrowEscapeScene extends Phaser.Scene {
     this.isCreated = true;
     this.input.addPointer(1); // Enable 2-finger pinch-to-zoom
     this.ensureParticleTexture();
-    this.scale.on('resize', () => {
+    this.lastScaleW = this.scale.width;
+    this.lastScaleH = this.scale.height;
+    this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
+      const w = Math.round(gameSize.width);
+      const h = Math.round(gameSize.height);
+      if (Math.abs(w - this.lastScaleW) <= 2 && Math.abs(h - this.lastScaleH) <= 2) return;
+      this.lastScaleW = w;
+      this.lastScaleH = h;
       if (this.level) this.rebuildBoard();
     });
     if (this.level) {
@@ -140,6 +150,10 @@ export class ArrowEscapeScene extends Phaser.Scene {
     if (this.assemblyTimer) {
       this.assemblyTimer.remove(false);
       this.assemblyTimer = null;
+    }
+    if (this.assemblyTween) {
+      this.assemblyTween.stop();
+      this.assemblyTween = null;
     }
     this.isAssembling = true;
     this.children.removeAll(true);
@@ -390,35 +404,75 @@ export class ArrowEscapeScene extends Phaser.Scene {
       return;
     }
 
+    const prepared = this.remainingArrows.map((arrow) => {
+      const points = this.getArrowBodyPoints(arrow);
+      let len = 0;
+      for (let i = 0; i < points.length - 1; i++) {
+        len += Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
+      }
+      return {
+        arrow,
+        points,
+        len,
+        palette: this.skin.palette[arrow.colorIndex % this.skin.palette.length],
+        baked: false,
+      };
+    });
+
+    const durationMs = Math.min(950, Math.max(520, 380 + total * 12));
     this.staticArrowsRT.clear();
-    let drawnCount = 0;
-    const steps = 18;
-    const batchSize = Math.max(1, Math.ceil(total / steps));
 
-    this.assemblyTimer = this.time.addEvent({
-      delay: 32,
-      repeat: steps,
-      callback: () => {
+    const activeG = this.add.graphics();
+    this.boardContainer.add(activeG);
+
+    this.assemblyTween = this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: durationMs,
+      ease: 'Sine.easeInOut',
+      onUpdate: (tween) => {
         if (!this.staticArrowsRT || !this.scratchG) return;
-        const nextCount = Math.min(total, drawnCount + batchSize);
+        const p = tween.getValue() ?? 0;
+        activeG.clear();
+        let needBake = false;
         this.scratchG.clear();
-        for (let i = drawnCount; i < nextCount; i++) {
-          const arrow = this.remainingArrows[i];
-          const palette = this.skin.palette[arrow.colorIndex % this.skin.palette.length];
-          const points = this.getArrowBodyPoints(arrow);
-          this.drawThinTubeArrow(this.scratchG, points, arrow.direction, palette, 1);
-        }
-        this.staticArrowsRT.draw(this.scratchG);
-        drawnCount = nextCount;
 
-        if (drawnCount >= total) {
-          if (this.assemblyTimer) {
-            this.assemblyTimer.remove(false);
-            this.assemblyTimer = null;
+        for (let i = 0; i < total; i++) {
+          const item = prepared[i];
+          if (item.baked) continue;
+
+          const t0 = total > 1 ? (i / (total - 1)) * 0.52 : 0;
+          const localP = Math.min(1, Math.max(0, (p - t0) / 0.48));
+          if (localP <= 0.01) continue;
+
+          if (localP >= 0.995 || item.len < 1) {
+            this.drawThinTubeArrow(this.scratchG, item.points, item.arrow.direction, item.palette, 1);
+            item.baked = true;
+            needBake = true;
+          } else {
+            const partial = this.slicePolyline(item.points, 0, item.len * localP);
+            if (partial.length >= 2) {
+              this.drawThinTubeArrow(
+                activeG,
+                partial,
+                item.arrow.direction,
+                item.palette,
+                Math.min(1, localP * 2.4)
+              );
+            }
           }
-          this.isAssembling = false;
-          this.callbacks?.onBoardAssembled?.();
         }
+
+        if (needBake) {
+          this.staticArrowsRT.draw(this.scratchG);
+        }
+      },
+      onComplete: () => {
+        activeG.destroy();
+        this.assemblyTween = null;
+        this.redrawStaticArrows();
+        this.isAssembling = false;
+        this.callbacks?.onBoardAssembled?.();
       },
     });
   }
@@ -836,20 +890,59 @@ export class ArrowEscapeScene extends Phaser.Scene {
 
   public showHint(arrow: ArrowDef) {
     this.clearHint();
+    if (arrow.cells.length === 0) return;
+
     const g = this.add.graphics();
-    g.lineStyle(Math.max(2, this.cellSize * 0.14), 0xfbbf24, 0.95);
-    const pad = Math.max(6, this.cellSize * 0.9);
-    for (const c of arrow.cells) {
-      const { cx, cy } = this.cellCenter(c.x, c.y);
-      g.strokeRoundedRect(cx - pad / 2, cy - pad / 2, pad, pad, Math.max(3, this.cellSize * 0.2));
-    }
+    const accentCol =
+      this.theme.id === 'midnight_sapphire' ? 0xfbbf24 : this.theme.obstacleAccent;
+    const glowCol =
+      this.theme.id === 'midnight_sapphire' ? 0xfbbf24 : this.theme.glowColor;
+
+    const bodyPts = this.getArrowBodyPoints(arrow);
+    const headBase = bodyPts[bodyPts.length - 1];
+    const vec = DIRECTION_VECTORS[arrow.direction];
+    const perpX = -vec.y;
+    const perpY = vec.x;
+    const headLen = Math.max(8, this.cellSize * 0.36);
+    const headWing = Math.max(6, this.cellSize * 0.28);
+    const tipX = headBase.x + vec.x * headLen;
+    const tipY = headBase.y + vec.y * headLen;
+
+    const drawGlowStroke = (width: number, color: number, alpha: number) => {
+      g.lineStyle(width, color, alpha);
+      g.beginPath();
+      g.moveTo(bodyPts[0].x, bodyPts[0].y);
+      for (let i = 1; i < bodyPts.length; i++) {
+        g.lineTo(bodyPts[i].x, bodyPts[i].y);
+      }
+      g.strokePath();
+
+      // Glow around the arrow's own head
+      g.lineStyle(Math.max(2.5, width * 0.7), color, alpha);
+      g.beginPath();
+      g.moveTo(headBase.x + perpX * headWing, headBase.y + perpY * headWing);
+      g.lineTo(tipX, tipY);
+      g.lineTo(headBase.x - perpX * headWing, headBase.y - perpY * headWing);
+      g.strokePath();
+    };
+
+    // High-contrast multi-layer glow directly on the arrow itself
+    drawGlowStroke(Math.max(16, this.cellSize * 0.72), glowCol, 0.42);
+    drawGlowStroke(Math.max(9, this.cellSize * 0.42), accentCol, 0.88);
+    drawGlowStroke(Math.max(3.5, this.cellSize * 0.16), 0xffffff, 1.0);
+
+    // Bright beacon ring at the arrowhead tip so it stands out immediately on dense grids
+    g.lineStyle(Math.max(2, this.cellSize * 0.1), 0xffffff, 0.95);
+    g.strokeCircle(headBase.x + vec.x * (headLen * 0.35), headBase.y + vec.y * (headLen * 0.35), Math.max(6, this.cellSize * 0.34));
+
     this.boardContainer.add(g);
     this.hintGlow = g;
 
     this.hintTween = this.tweens.add({
       targets: g,
-      alpha: 0.25,
-      duration: 500,
+      alpha: { from: 1, to: 0 },
+      duration: 460,
+      ease: 'Sine.easeInOut',
       yoyo: true,
       repeat: -1,
     });

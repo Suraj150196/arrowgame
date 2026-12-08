@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { soundManager } from '../audio/soundManager';
 import { Button } from '../components/Button';
 import { AchievementGlyph, BackIcon, CheckBadgeIcon, CoinIcon } from '../components/Icons';
@@ -12,6 +12,7 @@ import {
 interface AchievementsScreenProps {
   save: PlayerSaveData;
   onClaimAchievement: (achievementId: string, coins: number) => void;
+  onClaimAllAchievements: (items: Array<{ id: string; coins: number }>) => void;
   onBack: () => void;
 }
 
@@ -43,8 +44,33 @@ export function getAchievementProgress(save: PlayerSaveData, id: string): number
 export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
   save,
   onClaimAchievement,
+  onClaimAllAchievements,
   onBack,
 }) => {
+  const claimLockRef = useRef(false);
+  const [collectSuccess, setCollectSuccess] = useState<string | null>(null);
+
+  const claimableItems = useMemo(() => {
+    return ACHIEVEMENTS.filter((ach) => {
+      const prog = getAchievementProgress(save, ach.id);
+      return prog >= ach.target && !save.claimedAchievements.includes(ach.id);
+    }).map((ach) => ({ id: ach.id, coins: ach.rewardCoins }));
+  }, [save]);
+
+  const totalClaimableCoins = claimableItems.reduce((sum, item) => sum + item.coins, 0);
+
+  const handleCollectAll = () => {
+    if (claimLockRef.current || claimableItems.length === 0) return;
+    claimLockRef.current = true;
+    soundManager.playCoin();
+    onClaimAllAchievements(claimableItems);
+    setCollectSuccess(`Collected +${totalClaimableCoins} coins from ${claimableItems.length} achievement${claimableItems.length > 1 ? 's' : ''}!`);
+    window.setTimeout(() => {
+      claimLockRef.current = false;
+    }, 350);
+    window.setTimeout(() => setCollectSuccess(null), 2600);
+  };
+
   return (
     <div className="screen-enter" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="top-bar">
@@ -58,7 +84,67 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
         </div>
       </div>
 
-      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column' }}>
+      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {/* Collect All Summary Bar */}
+        <div
+          className="glass-surface"
+          style={{
+            padding: '12px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div>
+            <div className="font-display" style={{ fontSize: 14, fontWeight: 800 }}>
+              {claimableItems.length > 0
+                ? `${claimableItems.length} Ready to Claim`
+                : 'No Rewards Ready'}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 5 }}>
+              {claimableItems.length > 0 ? (
+                <>
+                  <span>Total available:</span>
+                  <strong className="font-mono-num" style={{ color: '#FBBF24' }}>+{totalClaimableCoins}</strong>
+                  <CoinIcon size={12} />
+                </>
+              ) : (
+                <span>Complete milestones to unlock coin rewards</span>
+              )}
+            </div>
+          </div>
+
+          <Button
+            size="sm"
+            variant={claimableItems.length > 0 ? 'amber' : 'glass'}
+            disabled={claimableItems.length === 0}
+            onClick={handleCollectAll}
+            style={{ flexShrink: 0 }}
+          >
+            <span>COLLECT ALL</span>
+            {claimableItems.length > 0 && <CoinIcon size={13} />}
+          </Button>
+        </div>
+
+        {collectSuccess && (
+          <div
+            className="glass-card tab-panel-enter"
+            style={{
+              padding: '10px 14px',
+              borderColor: 'rgba(52, 211, 153, 0.45)',
+              color: '#34D399',
+              fontSize: 12,
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <CheckBadgeIcon size={16} color="#34D399" />
+            <span>{collectSuccess}</span>
+          </div>
+        )}
         {(save.dynamicAchievements ?? []).length > 0 && (
           <div style={{ marginBottom: 12 }}>
             <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.16em', color: '#FBBF24', padding: '8px 4px' }}>

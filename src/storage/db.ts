@@ -61,9 +61,12 @@ export interface PlayerSaveData {
   activeThemeId: string;
   themeLockResetV3?: boolean;
   themeLockResetV4?: boolean;
+  forestLockResetV1?: boolean;
   unlockedSkins: string[];
   activeSkinId: string;
   skinLockResetV2?: boolean;
+  unlockedAvatars?: string[];
+  activeAvatarId?: string;
   levelProgress: Record<number, LevelProgress>;
   unlockedAchievements: string[];
   claimedAchievements: string[];
@@ -108,13 +111,16 @@ export function createDefaultSaveData(): PlayerSaveData {
     highestUnlockedLevel: 1,
     currentLevel: 1,
     coins: 100,
-    unlockedThemes: ['midnight_sapphire', 'forest_canopy'],
+    unlockedThemes: ['midnight_sapphire'],
     activeThemeId: 'midnight_sapphire',
     themeLockResetV3: true,
     themeLockResetV4: true,
+    forestLockResetV1: true,
     unlockedSkins: ['prism_gloss'],
     activeSkinId: 'prism_gloss',
     skinLockResetV2: true,
+    unlockedAvatars: ['arrow_scout', 'prism_pilot'],
+    activeAvatarId: 'arrow_scout',
     levelProgress: {},
     unlockedAchievements: [],
     claimedAchievements: [],
@@ -184,13 +190,25 @@ export async function loadSaveData(): Promise<PlayerSaveData> {
             persistSaveData(merged);
           }
           if (!req.result.themeLockResetV4) {
-            merged.unlockedThemes = ['midnight_sapphire', 'forest_canopy'];
+            merged.unlockedThemes = ['midnight_sapphire'];
             if (!merged.unlockedThemes.includes(merged.activeThemeId)) {
               merged.activeThemeId = 'midnight_sapphire';
             }
             merged.themeLockResetV3 = true;
             merged.themeLockResetV4 = true;
+            merged.forestLockResetV1 = true;
             persistSaveData(merged);
+          } else if (!req.result.forestLockResetV1) {
+            if (merged.activeThemeId !== 'forest_canopy') {
+              merged.unlockedThemes = merged.unlockedThemes.filter((t) => t !== 'forest_canopy');
+            }
+            merged.forestLockResetV1 = true;
+            persistSaveData(merged);
+          }
+          const baseAvatars = new Set(['arrow_scout', 'prism_pilot', ...(merged.unlockedAvatars ?? [])]);
+          merged.unlockedAvatars = Array.from(baseAvatars);
+          if (!merged.activeAvatarId) {
+            merged.activeAvatarId = 'arrow_scout';
           }
           let sequentialMax = 1;
           while (merged.levelProgress[sequentialMax]?.completed) {
@@ -237,6 +255,54 @@ export function getTodayDateStr(): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+export function getYesterdayDateStr(todayStr = getTodayDateStr()): string {
+  const [y, m, d] = todayStr.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  dt.setDate(dt.getDate() - 1);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+export function getDailyRewardState(
+  lastDailyLoginDate: string | null,
+  dailyLoginStreak: number,
+  todayStr = getTodayDateStr()
+): {
+  canClaim: boolean;
+  effectiveStreak: number;
+  claimedCountInCycle: number;
+  todayIndex: number; // -1 if already claimed today
+} {
+  const canClaim = lastDailyLoginDate !== todayStr;
+  const yesterdayStr = getYesterdayDateStr(todayStr);
+
+  let effectiveStreak = dailyLoginStreak;
+  if (canClaim && lastDailyLoginDate !== null && lastDailyLoginDate !== yesterdayStr) {
+    effectiveStreak = 0;
+  }
+
+  if (canClaim) {
+    const todayIndex = effectiveStreak % 7;
+    return {
+      canClaim: true,
+      effectiveStreak,
+      claimedCountInCycle: todayIndex,
+      todayIndex,
+    };
+  }
+
+  const claimedCountInCycle =
+    effectiveStreak === 0 ? 0 : ((effectiveStreak - 1) % 7) + 1;
+  return {
+    canClaim: false,
+    effectiveStreak,
+    claimedCountInCycle,
+    todayIndex: -1,
+  };
 }
 
 export function getCompletedLevelCount(save: PlayerSaveData): number {

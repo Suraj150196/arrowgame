@@ -83,7 +83,11 @@ export const PhaserGameView: React.FC<PhaserGameViewProps> = ({
             const rect = entries[0]?.contentRect;
             if (!rect || rect.width < 10 || rect.height < 10) return;
             const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
-            game.scale.resize(Math.round(rect.width * nextDpr), Math.round(rect.height * nextDpr));
+            const nextW = Math.round(rect.width * nextDpr);
+            const nextH = Math.round(rect.height * nextDpr);
+            if (Math.abs(nextW - game.scale.width) > 2 || Math.abs(nextH - game.scale.height) > 2) {
+              game.scale.resize(nextW, nextH);
+            }
           });
           resizeObs.observe(host);
         }
@@ -136,29 +140,22 @@ export const PhaserGameView: React.FC<PhaserGameViewProps> = ({
           style={{
             position: 'absolute',
             left: '50%',
-            top: '50%',
-            transform: 'translate(-50%, -50%)',
+            bottom: 16,
+            transform: 'translateX(-50%)',
             display: 'flex',
-            flexDirection: 'column',
             alignItems: 'center',
-            gap: 8,
-            padding: '12px 22px',
-            borderRadius: 18,
-            background: 'rgba(10, 10, 14, 0.92)',
-            border: '1px solid rgba(56, 189, 248, 0.42)',
-            boxShadow: '0 12px 32px rgba(0, 0, 0, 0.72)',
+            gap: 10,
+            padding: '8px 16px',
+            borderRadius: 999,
+            background: 'var(--theme-panel-bg)',
+            border: '1px solid var(--theme-glass-border)',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)',
             pointerEvents: 'none',
           }}
         >
-          <span className="font-display" style={{ fontSize: 18, fontWeight: 900, color: '#FFFFFF', letterSpacing: '-0.01em' }}>
-            Level {level.id}
+          <span className="font-mono-num" style={{ fontSize: 11, fontWeight: 700, color: 'var(--theme-accent)', letterSpacing: '0.08em' }}>
+            LEVEL {level.id} • DRAWING PUZZLE
           </span>
-          <span className="font-mono-num" style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', letterSpacing: '0.08em' }}>
-            CREATING YOUR PUZZLE...
-          </span>
-          <div className="progress-track swoosh-loader-bar" style={{ width: 140, height: 3 }}>
-            <div className="progress-fill" style={{ width: '65%', background: '#38BDF8' }} />
-          </div>
         </div>
       )}
     </div>

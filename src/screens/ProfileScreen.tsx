@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import { AvatarBadge } from '../components/AvatarBadge';
+import { AvatarModal } from '../components/AvatarModal';
 import { Button } from '../components/Button';
-import { BackIcon, CoinIcon, ProfileIcon, StarIcon } from '../components/Icons';
+import { BackIcon, CoinIcon, StarIcon } from '../components/Icons';
 import {
   ActivityLogEntry,
   getCompletedLevelCount,
@@ -13,6 +15,9 @@ interface ProfileScreenProps {
   save: PlayerSaveData;
   onUpdateName: (name: string) => void;
   onUpdatePrivacy: (partial: Partial<PrivacyPreferences>) => void;
+  onUnlockAvatar: (avatarId: string, price: number) => void;
+  onSelectAvatar: (avatarId: string) => void;
+  onOpenRewards?: () => void;
   onDeleteAllData: () => void;
   onBack: () => void;
 }
@@ -125,6 +130,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   save,
   onUpdateName,
   onUpdatePrivacy,
+  onUnlockAvatar,
+  onSelectAvatar,
+  onOpenRewards,
   onDeleteAllData,
   onBack,
 }) => {
@@ -133,6 +141,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [activeTab, setActiveTab] = useState<ProfileSectionTab>('activity');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
 
   const completed = getCompletedLevelCount(save);
   const stars = getTotalStarsCount(save);
@@ -165,32 +174,57 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       </div>
 
       <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {/* Identity Header with Editable Name */}
+        {/* Identity Header with Avatar & Editable Name */}
         <div
+          className="glass-surface"
           style={{
             flexShrink: 0,
             display: 'flex',
             alignItems: 'center',
             gap: 14,
-            padding: '10px 2px 16px',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            padding: '14px 16px',
           }}
         >
-          <div
+          <button
+            type="button"
+            onClick={() => setAvatarModalOpen(true)}
+            aria-label="Change avatar"
             style={{
-              width: 54,
-              height: 54,
-              borderRadius: '50%',
-              border: '1px solid rgba(255, 255, 255, 0.2)',
-              background: '#0D0D12',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              position: 'relative',
+              background: 'transparent',
+              border: 'none',
+              padding: 0,
+              cursor: 'pointer',
               flexShrink: 0,
             }}
           >
-            <ProfileIcon size={26} color="#FFFFFF" />
-          </div>
+            <AvatarBadge avatarId={save.activeAvatarId} size={58} />
+            <span
+              style={{
+                position: 'absolute',
+                bottom: -2,
+                right: -4,
+                width: 22,
+                height: 22,
+                borderRadius: '50%',
+                background: 'var(--theme-accent)',
+                color: '#09090B',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: '2px solid #09090B',
+              }}
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M4 20h4.5L19 9.5 14.5 5 4 15.5V20z"
+                  stroke="#09090B"
+                  strokeWidth="2.3"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+          </button>
 
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.18em', color: rank.color, marginBottom: 4 }}>
@@ -295,13 +329,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         {/* Adaptive Skill & Stats Strip */}
         <div
+          className="glass-surface"
           style={{
             flexShrink: 0,
             display: 'grid',
             gridTemplateColumns: '1fr 1fr 1fr',
             gap: 10,
-            paddingBottom: 14,
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            padding: '12px 14px',
           }}
         >
           <div>
@@ -344,15 +378,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 onClick={() => setActiveTab(t.id)}
                 style={{
                   flexShrink: 0,
-                  minHeight: 34,
+                  minHeight: 36,
                   padding: '7px 13px',
                   borderRadius: 999,
-                  border: active ? '1px solid #FFFFFF' : '1px solid rgba(255,255,255,0.16)',
-                  background: active ? '#FFFFFF' : '#0D0D12',
-                  color: active ? '#000000' : '#A1A1AA',
+                  border: active ? '1px solid var(--theme-accent)' : '1px solid var(--theme-glass-border)',
+                  background: active ? 'var(--theme-accent)' : 'var(--theme-glass-bg)',
+                  color: active ? '#09090B' : 'var(--text-secondary)',
                   fontSize: 12,
                   fontWeight: 700,
                   cursor: 'pointer',
+                  transition: 'background 0.2s ease, color 0.2s ease, border-color 0.2s ease',
                 }}
               >
                 {t.label}
@@ -363,7 +398,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         {/* Tab 1: Activity Log */}
         {activeTab === 'activity' && (
-          <div style={{ flexShrink: 0 }}>
+          <div key="tab-activity" className="tab-panel-enter" style={{ flexShrink: 0 }}>
             {logs.length === 0 ? (
               <div style={{ padding: '24px 0', textAlign: 'center', color: '#71717A', fontSize: 13 }}>
                 No activity recorded yet. Complete a level, daily challenge, or claim a reward to see your log here.
@@ -423,7 +458,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         {/* Tab 2: About the Game */}
         {activeTab === 'about' && (
-          <div style={{ flexShrink: 0 }}>
+          <div key="tab-about" className="tab-panel-enter" style={{ flexShrink: 0 }}>
             {ABOUT_SECTIONS.map((item) => (
               <div
                 key={item.title}
@@ -441,7 +476,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         {/* Tab 3: Help & FAQ */}
         {activeTab === 'help' && (
-          <div style={{ flexShrink: 0 }}>
+          <div key="tab-help" className="tab-panel-enter" style={{ flexShrink: 0 }}>
             {FAQ_ITEMS.map((faq, idx) => {
               const isOpen = openFaqIdx === idx;
               return (
@@ -486,7 +521,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         {/* Tab 4: Privacy Rights (Play Store Compliance) */}
         {activeTab === 'privacy' && (
-          <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div key="tab-privacy" className="tab-panel-enter" style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ padding: '4px 2px' }}>
               <div className="font-display" style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>
                 Your Privacy Rights &amp; Data Control
@@ -529,7 +564,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         {/* Tab 5: Privacy Preferences */}
         {activeTab === 'preferences' && (
-          <div style={{ flexShrink: 0 }}>
+          <div key="tab-preferences" className="tab-panel-enter" style={{ flexShrink: 0 }}>
             {(
               [
                 {
@@ -569,6 +604,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </div>
         )}
       </div>
+
+      {avatarModalOpen && (
+        <AvatarModal
+          save={save}
+          onUnlockAvatar={onUnlockAvatar}
+          onSelectAvatar={onSelectAvatar}
+          onOpenRewards={onOpenRewards}
+          onClose={() => setAvatarModalOpen(false)}
+        />
+      )}
     </div>
   );
 };

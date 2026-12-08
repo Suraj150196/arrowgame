@@ -24,6 +24,37 @@ export interface ArrowSkin {
   style: 'glossy' | 'neon' | 'metallic' | 'gem' | 'snake' | 'spider' | 'scorpion';
 }
 
+export const FOREST_THEME_PRICE = 800;
+
+export function hexNumToCss(n: number): string {
+  return `#${n.toString(16).padStart(6, '0')}`;
+}
+
+export function hexNumToRgbTuple(n: number): string {
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `${r}, ${g}, ${b}`;
+}
+
+export function getThemeCssVars(theme: BoardTheme): Record<string, string> {
+  const accentNum = theme.id === 'midnight_sapphire' ? 0xe4e4e7 : theme.obstacleAccent;
+  return {
+    '--bg-top': theme.bgTop,
+    '--bg-bottom': theme.bgBottom,
+    '--theme-accent': hexNumToCss(accentNum),
+    '--theme-accent-rgb': hexNumToRgbTuple(accentNum),
+    '--theme-glow': hexNumToCss(theme.glowColor),
+    '--theme-glow-rgb': hexNumToRgbTuple(theme.glowColor),
+    '--theme-surface-rgb': hexNumToRgbTuple(theme.boardFill),
+    '--theme-border-rgb': hexNumToRgbTuple(theme.boardBorder),
+    '--theme-glass-bg': `rgba(${hexNumToRgbTuple(theme.boardFill)}, 0.58)`,
+    '--theme-glass-elevated': `rgba(${hexNumToRgbTuple(theme.cellFill)}, 0.68)`,
+    '--theme-glass-border': `rgba(${hexNumToRgbTuple(accentNum)}, 0.2)`,
+    '--theme-panel-bg': `rgba(${hexNumToRgbTuple(theme.boardFill)}, 0.9)`,
+  };
+}
+
 export const BOARD_THEMES: BoardTheme[] = [
   {
     id: 'midnight_sapphire',
@@ -89,7 +120,7 @@ export const BOARD_THEMES: BoardTheme[] = [
     id: 'forest_canopy',
     name: 'Forest Theme',
     description: 'Natural emerald woodland canopy with floating leaves & moss highlights.',
-    price: 0,
+    price: FOREST_THEME_PRICE,
     bgTop: '#04140B',
     bgBottom: '#0B2B18',
     boardFill: 0x061f11,

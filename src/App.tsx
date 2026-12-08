@@ -5,7 +5,8 @@ import { admobService } from './services/admobService';
 import { WebBannerAd, WebInterstitialModal } from './components/WebAdPreview';
 import { haptics } from './audio/haptics';
 import { soundManager } from './audio/soundManager';
-import { BOARD_THEMES } from './data/themes';
+import { BOARD_THEMES, getThemeCssVars } from './data/themes';
+import { PlayerSetupModal } from './components/PlayerSetupModal';
 import { ThemeBackdropEffects } from './components/ThemeBackdropEffects';
 import { generateProceduralLevel } from './engine/levelGenerator';
 import { LevelDef } from './engine/types';
@@ -25,6 +26,7 @@ import { ProfileScreen } from './screens/ProfileScreen';
 import {
   appendActivityLog,
   getCoinAdsWatchedToday,
+  getDailyRewardState,
   getRapidFirePlaysToday,
   getTodayDateStr,
   loadSaveData,
@@ -40,6 +42,11 @@ import {
 export const App: React.FC = () => {
   const [save, setSave] = useState<PlayerSaveData | null>(null);
   const [screen, setScreen] = useState<AppScreen>('splash');
+  const [initProgress, setInitProgress] = useState(15);
+  const [initStatus, setInitStatus] = useState('Initializing engine...');
+  const [initError, setInitError] = useState<string | null>(null);
+  const [isTutorialReplay, setIsTutorialReplay] = useState(false);
+  const [showPlayerSetup, setShowPlayerSetup] = useState(false);
   const [activeLevelId, setActiveLevelId] = useState(1);
   const [isDailyMode, setIsDailyMode] = useState(false);
   const [isRapidFireMode, setIsRapidFireMode] = useState(false);
@@ -49,17 +56,34 @@ export const App: React.FC = () => {
   const levelCacheRef = useRef<Map<number, LevelDef>>(new Map());
   const seenSignaturesRef = useRef<Set<string>>(new Set());
 
-  // Load IndexedDB save on mount
-  useEffect(() => {
-    loadSaveData().then((loaded) => {
-      setSave(loaded);
-      soundManager.configure(loaded.settings.soundEnabled, loaded.settings.musicEnabled, loaded.activeThemeId);
+  const initializeApp = useCallback(async () => {
+    setInitError(null);
+    setInitProgress(20);
+    setInitStatus('Loading saved progress...');
+    try {
+      const loaded = await loadSaveData();
+      setInitProgress(70);
+      setInitStatus('Applying theme & audio...');
+      soundManager.configure(
+        loaded.settings.soundEnabled,
+        loaded.settings.musicEnabled,
+        loaded.activeThemeId
+      );
       haptics.setEnabled(loaded.settings.hapticsEnabled);
-    });
-
-    StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
-    admobService.initialize().catch(() => {});
+      await StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
+      setSave(loaded);
+      setInitProgress(100);
+      setInitStatus('Ready');
+    } catch (err) {
+      setInitError(err instanceof Error ? err.message : 'Failed to load local storage.');
+    }
   }, []);
+
+  // Load IndexedDB save & initialize AdMob on mount
+  useEffect(() => {
+    initializeApp();
+    admobService.initialize().catch(() => {});
+  }, [initializeApp]);
 
   const showBannerArea = Boolean(
     save?.onboardingCompleted && screen !== 'splash' && screen !== 'onboarding'
@@ -124,6 +148,7 @@ export const App: React.FC = () => {
 
   const activeTheme =
     BOARD_THEMES.find((t) => t.id === save?.activeThemeId) ?? BOARD_THEMES[0];
+  const themeCssVars = useMemo(() => getThemeCssVars(activeTheme), [activeTheme]);
 
   const activeLevel = useMemo(() => {
     if (isRapidFireMode) {
@@ -188,6 +213,7 @@ export const App: React.FC = () => {
     <div
       className="app-shell"
       style={{
+        ...(themeCssVars as React.CSSProperties),
         background: `linear-gradient(180deg, ${activeTheme.bgTop} 0%, ${activeTheme.bgBottom} 100%)`,
       }}
     >
@@ -208,16 +234,48 @@ export const App: React.FC = () => {
         }}
       >
         {(!save || screen === 'splash') && (
-          <SplashScreen onReady={handleSplashReady} />
+          <SplashScreen
+            progress={initProgress}
+            statusText={initStatus}
+            error={initError}
+            onRetry={initializeApp}
+            onReady={handleSplashReady}
+          />
         )}
 
         {save && screen === 'onboarding' && (
-          <OnboardingScreen
-            onComplete={() => {
-              updateSave((s) => ({ ...s, onboardingCompleted: true }));
-              handleStartLevel(save.currentLevel, false);
-            }}
-          />
+          <>
+            <OnboardingScreen
+              themeId={activeTheme.id}
+              skinId={save.activeSkinId}
+              highQuality={save.settings.highQualityEffects}
+              isReplay={isTutorialReplay}
+              onComplete={() => {
+                if (isTutorialReplay) {
+                  setIsTutorialReplay(false);
+                  setScreen('menu');
+                } else {
+                  setShowPlayerSetup(true);
+                }
+              }}
+            />
+            {showPlayerSetup && (
+              <PlayerSetupModal
+                initialName={save.playerName}
+                initialAvatarId={save.activeAvatarId ?? 'arrow_scout'}
+                onConfirm={(name, avatarId) => {
+                  updateSave((s) => ({
+                    ...s,
+                    playerName: name,
+                    activeAvatarId: avatarId,
+                    onboardingCompleted: true,
+                  }));
+                  setShowPlayerSetup(false);
+                  handleStartLevel(save.currentLevel, false);
+                }}
+              />
+            )}
+          </>
         )}
 
         {save && screen === 'menu' && (
@@ -432,18 +490,27 @@ export const App: React.FC = () => {
             save={save}
             onClaimDailyLogin={(coins) => {
               const today = getTodayDateStr();
-              updateSave((s) => ({
-                ...s,
-                coins: s.coins + coins,
-                lastDailyLoginDate: today,
-                dailyLoginStreak: s.dailyLoginStreak + 1,
-                activityLog: appendActivityLog(s.activityLog, {
-                  type: 'reward',
-                  title: 'Daily Reward Claimed',
-                  detail: `Day ${s.dailyLoginStreak + 1} login streak`,
-                  coinsDelta: coins,
-                }),
-              }));
+              updateSave((s) => {
+                if (s.lastDailyLoginDate === today) return s;
+                const { effectiveStreak } = getDailyRewardState(
+                  s.lastDailyLoginDate,
+                  s.dailyLoginStreak,
+                  today
+                );
+                const nextStreak = effectiveStreak + 1;
+                return {
+                  ...s,
+                  coins: s.coins + coins,
+                  lastDailyLoginDate: today,
+                  dailyLoginStreak: nextStreak,
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'reward',
+                    title: 'Daily Reward Claimed',
+                    detail: `Day ${nextStreak} login streak`,
+                    coinsDelta: coins,
+                  }),
+                };
+              });
             }}
             onEarnAdCoins={(coins) => {
               const today = getTodayDateStr();
@@ -471,17 +538,39 @@ export const App: React.FC = () => {
           <AchievementsScreen
             save={save}
             onClaimAchievement={(id, coins) => {
-              updateSave((s) => ({
-                ...s,
-                coins: s.coins + coins,
-                claimedAchievements: [...s.claimedAchievements, id],
-                activityLog: appendActivityLog(s.activityLog, {
-                  type: 'achievement',
-                  title: 'Achievement Claimed',
-                  detail: id.replace(/_/g, ' '),
-                  coinsDelta: coins,
-                }),
-              }));
+              updateSave((s) => {
+                if (s.claimedAchievements.includes(id)) return s;
+                return {
+                  ...s,
+                  coins: s.coins + coins,
+                  claimedAchievements: [...s.claimedAchievements, id],
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'achievement',
+                    title: 'Achievement Claimed',
+                    detail: id.replace(/_/g, ' '),
+                    coinsDelta: coins,
+                  }),
+                };
+              });
+            }}
+            onClaimAllAchievements={(items) => {
+              updateSave((s) => {
+                const eligible = items.filter((item) => !s.claimedAchievements.includes(item.id));
+                if (eligible.length === 0) return s;
+                const totalCoins = eligible.reduce((sum, item) => sum + item.coins, 0);
+                const newIds = eligible.map((item) => item.id);
+                return {
+                  ...s,
+                  coins: s.coins + totalCoins,
+                  claimedAchievements: [...s.claimedAchievements, ...newIds],
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'achievement',
+                    title: `Collected ${eligible.length} Achievements`,
+                    detail: `${eligible.length} milestone rewards claimed`,
+                    coinsDelta: totalCoins,
+                  }),
+                };
+              });
             }}
             onEarnAdCoins={(coins) => {
               const today = getTodayDateStr();
@@ -570,24 +659,7 @@ export const App: React.FC = () => {
                 };
               });
             }}
-            onEarnAdCoins={(coins) => {
-              const today = getTodayDateStr();
-              updateSave((s) => {
-                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
-                return {
-                  ...s,
-                  coins: s.coins + coins,
-                  coinAdWatchedDate: today,
-                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
-                  activityLog: appendActivityLog(s.activityLog, {
-                    type: 'reward',
-                    title: 'Rewarded Ad Bonus',
-                    detail: 'Watched rewarded ad for extra coins',
-                    coinsDelta: coins,
-                  }),
-                };
-              });
-            }}
+            onOpenRewards={() => setScreen('rewards')}
             onBack={() => setScreen('menu')}
           />
         )}
@@ -627,7 +699,13 @@ export const App: React.FC = () => {
         )}
 
         {save && screen === 'howtoplay' && (
-          <HowToPlayScreen onBack={() => setScreen('menu')} />
+          <HowToPlayScreen
+            onReplayTutorial={() => {
+              setIsTutorialReplay(true);
+              setScreen('onboarding');
+            }}
+            onBack={() => setScreen('menu')}
+          />
         )}
 
         {save && screen === 'profile' && (
@@ -648,12 +726,35 @@ export const App: React.FC = () => {
                 },
               }))
             }
+            onUnlockAvatar={(avatarId, price) => {
+              updateSave((s) => {
+                const owned = s.unlockedAvatars ?? ['arrow_scout', 'prism_pilot'];
+                if (s.coins < price || owned.includes(avatarId)) return s;
+                return {
+                  ...s,
+                  coins: s.coins - price,
+                  unlockedAvatars: [...owned, avatarId],
+                  activeAvatarId: avatarId,
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'shop',
+                    title: 'Avatar Unlocked',
+                    detail: avatarId.replace(/_/g, ' '),
+                    coinsDelta: -price,
+                  }),
+                };
+              });
+            }}
+            onSelectAvatar={(avatarId) => {
+              updateSave((s) => ({ ...s, activeAvatarId: avatarId }));
+            }}
+            onOpenRewards={() => setScreen('rewards')}
             onDeleteAllData={() => {
               resetSaveData().then((fresh) => {
                 levelCacheRef.current.clear();
                 seenSignaturesRef.current.clear();
                 setSave(fresh);
                 setActiveLevelId(1);
+                setIsTutorialReplay(false);
                 setScreen('onboarding');
               });
             }}

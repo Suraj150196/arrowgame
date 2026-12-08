@@ -5,25 +5,23 @@ interface IconProps {
   color?: string;
 }
 
-/* Brand Logo: Matte Obsidian Emblem with Colorful Escaping Arrows */
+/* Official Arrow Escape Brand Logo */
 export const BrandLogo: React.FC<{ size?: number }> = ({ size = 76 }) => (
-  <svg width={size} height={size} viewBox="0 0 96 96" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="monoBase" x1="8" y1="8" x2="88" y2="88" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#18181D" />
-        <stop offset="100%" stopColor="#050507" />
-      </linearGradient>
-    </defs>
-    <rect x="6" y="6" width="84" height="84" rx="26" fill="url(#monoBase)" stroke="rgba(255,255,255,0.22)" strokeWidth="1.8" />
-    {/* Top-Right Cyan Arrow */}
-    <path d="M36 42L60 18M60 18H44M60 18V34" stroke="#38BDF8" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-    {/* Bottom-Right Emerald Arrow */}
-    <path d="M54 56L74 76M74 76H58M74 76V60" stroke="#34D399" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-    {/* Left Coral Arrow */}
-    <path d="M44 54L22 54M22 54L32 44M22 54L32 64" stroke="#FB7185" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-    {/* Center Amber Pivot */}
-    <circle cx="48" cy="48" r="6" fill="#FBBF24" />
-  </svg>
+  <img
+    src="/icons/arrow-escape-logo.png"
+    alt="Arrow Escape"
+    width={size}
+    height={size}
+    draggable={false}
+    style={{
+      width: size,
+      height: size,
+      objectFit: 'contain',
+      display: 'block',
+      userSelect: 'none',
+      pointerEvents: 'none',
+    }}
+  />
 );
 
 export const BackIcon: React.FC<IconProps> = ({ size = 20, color = '#FFFFFF' }) => (
@@ -79,8 +77,9 @@ export const StarIcon: React.FC<{ size?: number; filled?: boolean }> = ({ size =
 
 export const CoinIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="12" r="9" fill="#FBBF24" />
-    <path d="M12 7L15.5 12 12 17 8.5 12 12 7z" fill="#09090B" />
+    <circle cx="12" cy="12" r="9.5" fill="#FBBF24" stroke="#78350F" strokeWidth="1.8" />
+    <circle cx="12" cy="12" r="6.8" stroke="#FEF08A" strokeWidth="1" strokeOpacity="0.65" />
+    <path d="M12 7.2L15.2 12 12 16.8 8.8 12 12 7.2z" fill="#09090B" />
   </svg>
 );
 

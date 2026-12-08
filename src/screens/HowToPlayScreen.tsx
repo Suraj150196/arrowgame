@@ -9,10 +9,11 @@ import {
 } from '../components/Icons';
 
 interface HowToPlayScreenProps {
+  onReplayTutorial?: () => void;
   onBack: () => void;
 }
 
-export const HowToPlayScreen: React.FC<HowToPlayScreenProps> = ({ onBack }) => {
+export const HowToPlayScreen: React.FC<HowToPlayScreenProps> = ({ onReplayTutorial, onBack }) => {
   const rules = [
     {
       icon: <TargetIcon size={24} color="#38BDF8" />,
@@ -70,9 +71,16 @@ export const HowToPlayScreen: React.FC<HowToPlayScreenProps> = ({ onBack }) => {
           ))}
         </div>
 
-        <Button fullWidth size="lg" variant="primary" onClick={onBack}>
-          Got It!
-        </Button>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {onReplayTutorial && (
+            <Button fullWidth size="lg" variant="glass" onClick={onReplayTutorial}>
+              Replay Guided Tutorial
+            </Button>
+          )}
+          <Button fullWidth size="lg" variant="primary" onClick={onBack}>
+            Got It!
+          </Button>
+        </div>
       </div>
     </div>
   );

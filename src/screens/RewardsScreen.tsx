@@ -3,7 +3,13 @@ import { soundManager } from '../audio/soundManager';
 import { Button } from '../components/Button';
 import { BackIcon, CheckBadgeIcon, CoinIcon } from '../components/Icons';
 import { admobService } from '../services/admobService';
-import { getCoinAdsWatchedToday, getTodayDateStr, MAX_DAILY_COIN_ADS, PlayerSaveData } from '../storage/db';
+import {
+  getCoinAdsWatchedToday,
+  getDailyRewardState,
+  getTodayDateStr,
+  MAX_DAILY_COIN_ADS,
+  PlayerSaveData,
+} from '../storage/db';
 
 interface RewardsScreenProps {
   save: PlayerSaveData;
@@ -21,9 +27,9 @@ export const RewardsScreen: React.FC<RewardsScreenProps> = ({
   onBack,
 }) => {
   const today = getTodayDateStr();
-  const canClaim = save.lastDailyLoginDate !== today;
-  const currentDayIndex = save.dailyLoginStreak % 7;
-  const todayReward = DAILY_REWARDS[currentDayIndex];
+  const { canClaim, effectiveStreak, claimedCountInCycle, todayIndex } =
+    getDailyRewardState(save.lastDailyLoginDate, save.dailyLoginStreak, today);
+  const todayReward = todayIndex >= 0 ? DAILY_REWARDS[todayIndex] : 0;
   const [adCountdown, setAdCountdown] = useState<number | null>(null);
   const [adNotice, setAdNotice] = useState<string | null>(null);
   const coinAdsLeft = Math.max(0, MAX_DAILY_COIN_ADS - getCoinAdsWatchedToday(save));
@@ -87,14 +93,14 @@ export const RewardsScreen: React.FC<RewardsScreenProps> = ({
             </div>
           </div>
           <span className="font-mono-num" style={{ fontSize: 13, fontWeight: 700, color: '#38BDF8' }}>
-            {save.dailyLoginStreak}D
+            {effectiveStreak}D
           </span>
         </div>
 
         <div>
           {DAILY_REWARDS.map((amount, idx) => {
-            const claimed = idx < currentDayIndex || (idx === currentDayIndex && !canClaim);
-            const isToday = idx === currentDayIndex && canClaim;
+            const claimed = idx < claimedCountInCycle;
+            const isToday = canClaim && idx === todayIndex;
 
             return (
               <div

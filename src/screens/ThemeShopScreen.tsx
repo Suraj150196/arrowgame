@@ -13,6 +13,7 @@ interface ThemeShopScreenProps {
   onUnlockSkin: (skinId: string, price: number) => void;
   onSelectSkin: (skinId: string) => void;
   onEarnCoins?: (coins: number) => void;
+  onOpenRewards?: () => void;
   onBack: () => void;
 }
 
@@ -23,12 +24,17 @@ export const ThemeShopScreen: React.FC<ThemeShopScreenProps> = ({
   onUnlockSkin,
   onSelectSkin,
   onEarnCoins,
+  onOpenRewards,
   onBack,
 }) => {
   const [tab, setTab] = useState<'themes' | 'skins'>('themes');
   const [pendingTheme, setPendingTheme] = useState<BoardTheme | null>(null);
   const [adCountdown, setAdCountdown] = useState<number | null>(null);
   const [adNotice, setAdNotice] = useState<string | null>(null);
+  const [insufficientNotice, setInsufficientNotice] = useState<{
+    itemName: string;
+    price: number;
+  } | null>(null);
   const purchaseLockRef = useRef(false);
   const coinAdsUsed = getCoinAdsWatchedToday(save);
   const coinAdsLeft = Math.max(0, MAX_DAILY_COIN_ADS - coinAdsUsed);
@@ -279,6 +285,7 @@ export const ThemeShopScreen: React.FC<ThemeShopScreenProps> = ({
 
       <div style={{ padding: '0 18px 8px' }}>
         <div
+          className="glass-surface"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -286,13 +293,12 @@ export const ThemeShopScreen: React.FC<ThemeShopScreenProps> = ({
             gap: 10,
             padding: '10px 12px',
             borderRadius: 14,
-            background: 'rgba(251, 191, 36, 0.1)',
-            border: '1px solid rgba(251, 191, 36, 0.3)',
+            borderColor: 'rgba(251, 191, 36, 0.3)',
           }}
         >
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 12, fontWeight: 800, color: '#FDE68A' }}>Need More Coins?</div>
-            <div style={{ fontSize: 11, color: '#A1A1AA' }}>
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
               {adNotice ??
                 (coinAdsLeft > 0
                   ? `Watch ad for +10 Coins (${coinAdsLeft}/${MAX_DAILY_COIN_ADS} left today)`
@@ -318,9 +324,38 @@ export const ThemeShopScreen: React.FC<ThemeShopScreenProps> = ({
         </div>
       </div>
 
-      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column' }}>
-        {tab === 'themes' &&
-          BOARD_THEMES.map((theme, idx) => {
+      <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {insufficientNotice && (
+          <div
+            className="glass-card tab-panel-enter"
+            style={{
+              padding: '12px 14px',
+              marginBottom: 8,
+              borderColor: 'rgba(251, 113, 133, 0.45)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#FB7185' }}>
+              Insufficient Coins for {insufficientNotice.itemName}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+              Required: <strong className="font-mono-num" style={{ color: '#FBBF24' }}>{insufficientNotice.price}</strong> •
+              Your balance: <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>{save.coins}</strong> coins
+              (need {Math.max(0, insufficientNotice.price - save.coins)} more).
+            </div>
+            {onOpenRewards && (
+              <Button size="sm" variant="glass" onClick={onOpenRewards}>
+                Earn Coins in Daily Rewards
+              </Button>
+            )}
+          </div>
+        )}
+
+        {tab === 'themes' && (
+          <div key="shop-themes" className="tab-panel-enter">
+            {BOARD_THEMES.map((theme, idx) => {
             const owned = save.unlockedThemes.includes(theme.id);
             const selected = save.activeThemeId === theme.id;
             const canAfford = save.coins >= theme.price;
@@ -396,20 +431,29 @@ export const ThemeShopScreen: React.FC<ThemeShopScreenProps> = ({
                   <Button
                     fullWidth
                     size="sm"
-                    variant="amber"
-                    disabled={!canAfford}
-                    onClick={() => setPendingTheme(theme)}
+                    variant={canAfford ? 'amber' : 'glass'}
+                    onClick={() => {
+                      if (!canAfford) {
+                        setInsufficientNotice({ itemName: theme.name, price: theme.price });
+                        return;
+                      }
+                      setInsufficientNotice(null);
+                      setPendingTheme(theme);
+                    }}
                   >
-                    <span>Buy for {theme.price}</span>
-                    <CoinIcon size={13} />
+                    <span>{canAfford ? `Buy for ${theme.price}` : `Need ${theme.price}`}</span>
+                    <CoinIcon size={14} />
                   </Button>
                 )}
               </div>
             );
           })}
+          </div>
+        )}
 
-        {tab === 'skins' &&
-          ARROW_SKINS.map((skin, idx) => {
+        {tab === 'skins' && (
+          <div key="shop-skins" className="tab-panel-enter">
+            {ARROW_SKINS.map((skin, idx) => {
             const owned = save.unlockedSkins.includes(skin.id);
             const equipped = save.activeSkinId === skin.id;
             const canAfford = save.coins >= skin.price;
@@ -491,20 +535,31 @@ export const ThemeShopScreen: React.FC<ThemeShopScreenProps> = ({
                   <Button
                     fullWidth
                     size="sm"
-                    variant="amber"
-                    disabled={!canAfford}
+                    variant={canAfford ? 'amber' : 'glass'}
                     onClick={() => {
+                      if (purchaseLockRef.current) return;
+                      if (!canAfford) {
+                        setInsufficientNotice({ itemName: skin.name, price: skin.price });
+                        return;
+                      }
+                      purchaseLockRef.current = true;
+                      setInsufficientNotice(null);
                       soundManager.playCoin();
                       onUnlockSkin(skin.id, skin.price);
+                      window.setTimeout(() => {
+                        purchaseLockRef.current = false;
+                      }, 300);
                     }}
                   >
-                    <span>Buy for {skin.price}</span>
-                    <CoinIcon size={13} />
+                    <span>{canAfford ? `Buy for ${skin.price}` : `Need ${skin.price}`}</span>
+                    <CoinIcon size={14} />
                   </Button>
                 )}
               </div>
             );
           })}
+          </div>
+        )}
       </div>
 
       {/* Web Rewarded Ad Simulation Modal */}
