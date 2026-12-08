@@ -74,7 +74,8 @@ describe('UI Screen Render Regression Suite', () => {
       }),
       React.createElement(AchievementsScreen, {
         save,
-        onClaim: noop,
+        onClaimAchievement: noop,
+        onClaimAllAchievements: noop,
         onBack: noop,
       }),
       React.createElement(StatsScreen, {
@@ -91,7 +92,9 @@ describe('UI Screen Render Regression Suite', () => {
         save,
         onUpdateName: noop,
         onUpdatePrivacy: noop,
-        onResetProgress: noop,
+        onUnlockAvatar: noop,
+        onSelectAvatar: noop,
+        onDeleteAllData: noop,
         onBack: noop,
       }),
       React.createElement(HowToPlayScreen, {

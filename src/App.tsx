@@ -437,24 +437,6 @@ export const App: React.FC = () => {
           <DailyChallengeScreen
             save={save}
             onStartDaily={(id) => handleStartLevel(id, true, false)}
-            onEarnAdCoins={(coins) => {
-              const today = getTodayDateStr();
-              updateSave((s) => {
-                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
-                return {
-                  ...s,
-                  coins: s.coins + coins,
-                  coinAdWatchedDate: today,
-                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
-                  activityLog: appendActivityLog(s.activityLog, {
-                    type: 'reward',
-                    title: 'Rewarded Ad Bonus',
-                    detail: 'Watched rewarded ad for extra coins',
-                    coinsDelta: coins,
-                  }),
-                };
-              });
-            }}
             onBack={() => setScreen('menu')}
           />
         )}
@@ -463,24 +445,6 @@ export const App: React.FC = () => {
           <RapidFireScreen
             save={save}
             onStartRapidFire={() => handleStartLevel(save.currentLevel, false, true)}
-            onEarnAdCoins={(coins) => {
-              const today = getTodayDateStr();
-              updateSave((s) => {
-                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
-                return {
-                  ...s,
-                  coins: s.coins + coins,
-                  coinAdWatchedDate: today,
-                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
-                  activityLog: appendActivityLog(s.activityLog, {
-                    type: 'reward',
-                    title: 'Rewarded Ad Bonus',
-                    detail: 'Watched rewarded ad for extra coins',
-                    coinsDelta: coins,
-                  }),
-                };
-              });
-            }}
             onBack={() => setScreen('menu')}
           />
         )}
@@ -572,24 +536,6 @@ export const App: React.FC = () => {
                 };
               });
             }}
-            onEarnAdCoins={(coins) => {
-              const today = getTodayDateStr();
-              updateSave((s) => {
-                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
-                return {
-                  ...s,
-                  coins: s.coins + coins,
-                  coinAdWatchedDate: today,
-                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
-                  activityLog: appendActivityLog(s.activityLog, {
-                    type: 'reward',
-                    title: 'Rewarded Ad Bonus',
-                    detail: 'Watched rewarded ad for extra coins',
-                    coinsDelta: coins,
-                  }),
-                };
-              });
-            }}
             onBack={() => setScreen('menu')}
           />
         )}
@@ -676,24 +622,6 @@ export const App: React.FC = () => {
                 setScreen('menu');
               });
             }}
-            onEarnAdCoins={(coins) => {
-              const today = getTodayDateStr();
-              updateSave((s) => {
-                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
-                return {
-                  ...s,
-                  coins: s.coins + coins,
-                  coinAdWatchedDate: today,
-                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
-                  activityLog: appendActivityLog(s.activityLog, {
-                    type: 'reward',
-                    title: 'Rewarded Ad Bonus',
-                    detail: 'Watched rewarded ad for extra coins',
-                    coinsDelta: coins,
-                  }),
-                };
-              });
-            }}
             onBack={() => setScreen('menu')}
           />
         )}
@@ -756,24 +684,6 @@ export const App: React.FC = () => {
                 setActiveLevelId(1);
                 setIsTutorialReplay(false);
                 setScreen('onboarding');
-              });
-            }}
-            onEarnAdCoins={(coins) => {
-              const today = getTodayDateStr();
-              updateSave((s) => {
-                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
-                return {
-                  ...s,
-                  coins: s.coins + coins,
-                  coinAdWatchedDate: today,
-                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
-                  activityLog: appendActivityLog(s.activityLog, {
-                    type: 'reward',
-                    title: 'Rewarded Ad Bonus',
-                    detail: 'Watched rewarded ad for extra coins',
-                    coinsDelta: coins,
-                  }),
-                };
               });
             }}
             onBack={() => setScreen('menu')}
