@@ -45,7 +45,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     loadSaveData().then((loaded) => {
       setSave(loaded);
-      soundManager.configure(loaded.settings.soundEnabled, loaded.settings.musicEnabled);
+      soundManager.configure(loaded.settings.soundEnabled, loaded.settings.musicEnabled, loaded.activeThemeId);
       haptics.setEnabled(loaded.settings.hapticsEnabled);
     });
 
@@ -57,7 +57,7 @@ export const App: React.FC = () => {
     setSave((prev) => {
       if (!prev) return prev;
       const next = updater(prev);
-      soundManager.configure(next.settings.soundEnabled, next.settings.musicEnabled);
+      soundManager.configure(next.settings.soundEnabled, next.settings.musicEnabled, next.activeThemeId);
       haptics.setEnabled(next.settings.hapticsEnabled);
       persistSaveData(next);
       return next;

@@ -195,6 +195,7 @@ export const ThemeShopScreen: React.FC<ThemeShopScreenProps> = ({
     }
     purchaseLockRef.current = true;
     soundManager.playCoin();
+    soundManager.playThemePreview(pendingTheme.id);
     onUnlockTheme(pendingTheme.id, pendingTheme.price);
     setPendingTheme(null);
     window.setTimeout(() => {
@@ -295,7 +296,15 @@ export const ThemeShopScreen: React.FC<ThemeShopScreenProps> = ({
                     <span>Selected</span>
                   </Button>
                 ) : owned ? (
-                  <Button fullWidth size="sm" variant="primary" onClick={() => onSelectTheme(theme.id)}>
+                  <Button
+                    fullWidth
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      soundManager.playThemePreview(theme.id);
+                      onSelectTheme(theme.id);
+                    }}
+                  >
                     Select Theme
                   </Button>
                 ) : (

@@ -6,6 +6,7 @@ class SoundManager {
   private ctx: AudioContext | null = null;
   private soundEnabled = true;
   private musicEnabled = true;
+  private activeThemeId = 'midnight_sapphire';
   private musicTimer: number | null = null;
   private musicStep = 0;
 
@@ -22,13 +23,24 @@ class SoundManager {
     return this.ctx;
   }
 
-  public configure(soundEnabled: boolean, musicEnabled: boolean) {
+  public configure(soundEnabled: boolean, musicEnabled: boolean, themeId?: string) {
     this.soundEnabled = soundEnabled;
     this.musicEnabled = musicEnabled;
+    if (themeId) {
+      this.activeThemeId = themeId;
+    }
     if (musicEnabled) {
       this.startMusic();
     } else {
       this.stopMusic();
+    }
+  }
+
+  public setTheme(themeId: string) {
+    if (this.activeThemeId === themeId) return;
+    this.activeThemeId = themeId;
+    if (this.musicEnabled) {
+      this.playAmbientStep();
     }
   }
 
@@ -45,9 +57,10 @@ class SoundManager {
     type: OscillatorType = 'sine',
     volume = 0.14,
     slideToFreq?: number,
-    delay = 0
+    delay = 0,
+    ignoreSoundToggle = false
   ) {
-    if (!this.soundEnabled) return;
+    if (!ignoreSoundToggle && !this.soundEnabled) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -62,13 +75,184 @@ class SoundManager {
     }
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(volume, now + Math.min(0.025, duration * 0.3));
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + duration + 0.02);
+  }
+
+  private playFilteredNoise(
+    duration: number,
+    filterType: BiquadFilterType,
+    freqStart: number,
+    freqEnd: number,
+    volume: number,
+    q = 1.5,
+    delay = 0,
+    attack = 0.15
+  ) {
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime + delay;
+    const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(Math.max(40, freqStart), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+    filter.Q.value = q;
+
+    const gain = ctx.createGain();
+    const peakTime = Math.min(duration * 0.5, attack);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + peakTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + duration + 0.03);
+  }
+
+  // --- Theme-specific organic sound emitters ---
+
+  private playBirdChirp(delay = 0, volumeScale = 1) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    const v = 0.015 * volumeScale;
+    // Soft, warm woodland songbird chirp (gentle mid-high sine, never piercing)
+    this.playTone(1250, 0.11, 'sine', v, 1780, delay, true);
+    this.playTone(1480, 0.12, 'sine', v * 0.9, 2020, delay + 0.13, true);
+    if (this.musicStep % 2 === 0) {
+      this.playTone(1680, 0.1, 'sine', v * 0.75, 2150, delay + 0.28, true);
+    }
+  }
+
+  private playMonkeyCall(delay = 0, volumeScale = 1) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    // Soft, distant mellow jungle monkey whoops
+    const whoops = [
+      { offset: 0.0, f1: 290, f2: 430, dur: 0.13 },
+      { offset: 0.16, f1: 320, f2: 470, dur: 0.13 },
+      { offset: 0.34, f1: 380, f2: 530, dur: 0.16 },
+    ];
+    whoops.forEach((w) => {
+      const now = ctx.currentTime + delay + w.offset;
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(w.f1, now);
+      osc.frequency.exponentialRampToValueAtTime(w.f2, now + w.dur * 0.55);
+      osc.frequency.exponentialRampToValueAtTime(w.f1 * 0.9, now + w.dur);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(750, now);
+      filter.Q.value = 1.4;
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.022 * volumeScale, now + 0.035);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + w.dur);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + w.dur + 0.03);
+    });
+  }
+
+  private playOceanWave(delay = 0, volumeScale = 1) {
+    this.playFilteredNoise(2.3, 'lowpass', 120, 360, 0.022 * volumeScale, 0.9, delay, 0.95);
+    this.playFilteredNoise(1.8, 'lowpass', 340, 110, 0.017 * volumeScale, 0.9, delay + 1.15, 0.35);
+  }
+
+  private playOceanBubbles(delay = 0, volumeScale = 1) {
+    const v = 0.016 * volumeScale;
+    this.playTone(260, 0.085, 'sine', v, 520, delay, true);
+    this.playTone(340, 0.075, 'sine', v * 0.85, 660, delay + 0.11, true);
+    this.playTone(420, 0.07, 'sine', v * 0.75, 780, delay + 0.22, true);
+  }
+
+  private playVolcanoRumble(delay = 0, volumeScale = 1) {
+    this.playFilteredNoise(1.8, 'lowpass', 95, 55, 0.032 * volumeScale, 1.4, delay, 0.55);
+    this.playTone(54, 1.4, 'sine', 0.015 * volumeScale, 44, delay, true);
+  }
+
+  private playVolcanoCrackle(delay = 0, volumeScale = 1) {
+    this.playFilteredNoise(0.05, 'bandpass', 1100, 1700, 0.014 * volumeScale, 2.0, delay, 0.012);
+    this.playFilteredNoise(0.045, 'bandpass', 950, 1450, 0.012 * volumeScale, 2.0, delay + 0.16, 0.012);
+    // Soft warm magma bubble pop
+    this.playTone(95, 0.16, 'sine', 0.018 * volumeScale, 175, delay + 0.28, true);
+  }
+
+  private playIceChime(freq: number, delay = 0, volumeScale = 1) {
+    this.playTone(freq, 1.4, 'sine', 0.015 * volumeScale, undefined, delay, true);
+    this.playTone(freq * 1.5, 0.85, 'sine', 0.006 * volumeScale, undefined, delay + 0.04, true);
+  }
+
+  private playIceWind(delay = 0, volumeScale = 1) {
+    this.playFilteredNoise(1.9, 'bandpass', 620, 1050, 0.011 * volumeScale, 2.2, delay, 0.75);
+  }
+
+  private playGalaxyDrone(freq: number, delay = 0, volumeScale = 1) {
+    this.playTone(freq, 2.2, 'sine', 0.014 * volumeScale, undefined, delay, true);
+    this.playTone(freq * 1.005, 2.2, 'sine', 0.011 * volumeScale, undefined, delay, true);
+  }
+
+  private playStarTwinkle(delay = 0, volumeScale = 1) {
+    const stars = [659.25, 783.99, 880.0, 987.77];
+    const f = stars[this.musicStep % stars.length];
+    this.playTone(f, 0.85, 'sine', 0.011 * volumeScale, f * 1.02, delay, true);
+  }
+
+  public playThemePreview(themeId: string) {
+    if (!this.soundEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    switch (themeId) {
+      case 'forest_canopy':
+        this.playBirdChirp(0, 1.25);
+        this.playMonkeyCall(0.38, 1.15);
+        break;
+      case 'ocean_abyss':
+        this.playOceanWave(0, 1.3);
+        this.playOceanBubbles(0.18, 1.3);
+        break;
+      case 'volcano_magma':
+        this.playVolcanoRumble(0, 1.3);
+        this.playVolcanoCrackle(0.16, 1.3);
+        break;
+      case 'ice_kingdom':
+        this.playIceWind(0, 1.2);
+        this.playIceChime(659.25, 0, 1.3);
+        this.playIceChime(880.0, 0.18, 1.2);
+        break;
+      case 'cosmic_galaxy':
+        this.playGalaxyDrone(130.81, 0, 1.3);
+        this.playStarTwinkle(0.12, 1.3);
+        break;
+      default:
+        this.playTone(329.63, 0.35, 'sine', 0.04, undefined, 0);
+        this.playTone(392.0, 0.45, 'sine', 0.035, undefined, 0.14);
+        break;
+    }
   }
 
   public playButton() {
@@ -167,30 +351,129 @@ class SoundManager {
     this.playTone(173, 0.65, 'square', 0.3, 120, 0.02);
   }
 
+  private playPadNote(freq: number, peakVol = 0.009, duration = 2.4) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peakVol, now + 0.75);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.05);
+  }
+
+  private playAmbientStep() {
+    if (!this.musicEnabled || !this.ctx || this.ctx.state !== 'running') return;
+    const step = this.musicStep++;
+
+    switch (this.activeThemeId) {
+      case 'forest_canopy': {
+        // Pure nature forest sounds only (no default synth pad)
+        if (step % 2 === 0) {
+          this.playBirdChirp(0.2, 0.9);
+        }
+        if (step % 6 === 3) {
+          this.playMonkeyCall(0.3, 0.85);
+        }
+        if (step % 3 === 1) {
+          this.playFilteredNoise(1.6, 'bandpass', 650, 1050, 0.011, 1.8, 0.05, 0.65);
+        }
+        break;
+      }
+
+      case 'ocean_abyss': {
+        // Pure ocean waves & soft underwater bubbles only
+        if (step % 2 === 0) {
+          this.playOceanWave(0.05, 0.95);
+        }
+        if (step % 3 === 1) {
+          this.playOceanBubbles(0.35, 0.9);
+        }
+        break;
+      }
+
+      case 'volcano_magma': {
+        // Pure soft lava rumble & ember crackles only
+        if (step % 2 === 0) {
+          this.playVolcanoRumble(0.05, 0.9);
+        }
+        if (step % 3 === 1) {
+          this.playVolcanoCrackle(0.25, 0.9);
+        }
+        break;
+      }
+
+      case 'ice_kingdom': {
+        // Soft crystalline ice chimes & gentle winter breeze only
+        const iceScale = [523.25, 659.25, 783.99, 880.0, 987.77, 783.99, 659.25, 587.33];
+        if (step % 2 === 0) {
+          this.playIceChime(iceScale[(step / 2) % iceScale.length], 0.15, 0.9);
+        }
+        if (step % 3 === 1) {
+          this.playIceWind(0.05, 0.9);
+        }
+        break;
+      }
+
+      case 'cosmic_galaxy': {
+        // Soft deep-space drone & gentle starlight shimmer only
+        const galaxyScale = [110.0, 130.81, 146.83, 164.81, 196.0, 164.81, 146.83, 130.81];
+        if (step % 2 === 0) {
+          this.playGalaxyDrone(galaxyScale[(step / 2) % galaxyScale.length], 0.0, 0.9);
+        }
+        if (step % 3 === 1) {
+          this.playStarTwinkle(0.3, 0.9);
+        }
+        break;
+      }
+
+      case 'obsidian_gold': {
+        if (step % 2 === 0) {
+          const goldScale = [196.0, 220.0, 261.63, 293.66, 261.63, 220.0];
+          this.playPadNote(goldScale[(step / 2) % goldScale.length], 0.0085, 2.5);
+        }
+        break;
+      }
+
+      case 'emerald_sanctum': {
+        if (step % 2 === 0) {
+          const emeraldScale = [196.0, 246.94, 293.66, 329.63, 293.66, 246.94];
+          this.playPadNote(emeraldScale[(step / 2) % emeraldScale.length], 0.0085, 2.5);
+        }
+        break;
+      }
+
+      case 'cyber_amethyst': {
+        if (step % 2 === 0) {
+          const synthScale = [174.61, 220.0, 261.63, 293.66, 261.63, 220.0];
+          this.playPadNote(synthScale[(step / 2) % synthScale.length], 0.0085, 2.5);
+        }
+        break;
+      }
+
+      default: {
+        // Ultra-soft, slow relaxing ambient hum for default board
+        if (step % 2 === 0) {
+          const defaultScale = [196.0, 220.0, 261.63, 293.66, 329.63, 293.66, 261.63, 220.0];
+          this.playPadNote(defaultScale[(step / 2) % defaultScale.length], 0.0085, 2.5);
+        }
+        break;
+      }
+    }
+  }
+
   public startMusic() {
     if (!this.musicEnabled || typeof window === 'undefined' || this.musicTimer !== null) return;
-    // Gentle pentatonic ambient pad pulse every 1.4s
-    const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 392.0, 329.63];
     this.musicTimer = window.setInterval(() => {
-      if (!this.musicEnabled || !this.ctx || this.ctx.state !== 'running') return;
-      const ctx = this.ctx;
-      const freq = scale[this.musicStep % scale.length];
-      this.musicStep++;
-
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now);
-
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.025, now + 0.35);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.3);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 1.35);
+      this.playAmbientStep();
     }, 1400);
   }
 
