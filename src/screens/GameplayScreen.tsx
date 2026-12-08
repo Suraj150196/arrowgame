@@ -13,7 +13,8 @@ import { GameSession } from '../engine/gameSession';
 import { LevelDef } from '../engine/types';
 import { ArrowEscapeScene } from '../phaser/ArrowEscapeScene';
 import { PhaserGameView } from '../phaser/PhaserGameView';
-import { PlayerSaveData } from '../storage/db';
+import { admobService } from '../services/admobService';
+import { getRapidFirePlaysToday, MAX_DAILY_RAPID_FIRE, PlayerSaveData } from '../storage/db';
 import { LevelCompleteModal } from './LevelCompleteModal';
 import { PauseModal } from './PauseModal';
 
@@ -35,6 +36,7 @@ interface GameplayScreenProps {
     arrowsCleared: number;
   }) => { coinsEarned: number; unlockedAchievementTitle: string | null };
   onLevelFailed?: () => void;
+  onConsumeRapidFirePlay?: () => boolean;
   onNextLevel: () => void;
   onExitToMenu: () => void;
 }
@@ -47,6 +49,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   onUpdateSettings,
   onLevelCompleted,
   onLevelFailed,
+  onConsumeRapidFirePlay,
   onNextLevel,
   onExitToMenu,
 }) => {
@@ -58,7 +61,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   const failureReportedRef = useRef(false);
   const undoCountRef = useRef(0);
 
-  const timeLimitSec = isRapidFire ? 40 : (level.timeLimitSec ?? 30);
+  const timeLimitSec = isRapidFire ? 30 : (level.timeLimitSec ?? 30);
 
   const [remainingArrows, setRemainingArrows] = useState(() => session.getRemainingArrows());
   const [moves, setMoves] = useState(0);
@@ -67,6 +70,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   const [timeLeft, setTimeLeft] = useState(timeLimitSec);
   const [freeHintsLeft, setFreeHintsLeft] = useState(3);
   const [freeExtraTimeUsed, setFreeExtraTimeUsed] = useState(0);
+  const [watchingAd, setWatchingAd] = useState(false);
   const [dummyAd, setDummyAd] = useState<{ rewardType: 'hint' | 'time' | 'heart'; secondsLeft: number } | null>(null);
   const [boardPlayable, setBoardPlayable] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -90,6 +94,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
     setTimeLeft(timeLimitSec);
     setFreeHintsLeft(3);
     setFreeExtraTimeUsed(0);
+    setWatchingAd(false);
     setDummyAd(null);
     setBoardPlayable(false);
     setPaused(false);
@@ -99,7 +104,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
 
   // Countdown timer: starts only after board assembly finishes, pauses on pause/ad/end
   useEffect(() => {
-    if (!boardPlayable || paused || dummyAd || completionResult || hearts <= 0 || timeLeft <= 0) return;
+    if (!boardPlayable || paused || watchingAd || dummyAd || completionResult || hearts <= 0 || timeLeft <= 0) return;
     const timer = window.setInterval(() => {
       setTimeLeft((prev) => {
         const next = prev - 1;
@@ -120,25 +125,22 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [boardPlayable, paused, dummyAd, completionResult, hearts, timeLeft, onLevelFailed]);
+  }, [boardPlayable, paused, watchingAd, dummyAd, completionResult, hearts, timeLeft, onLevelFailed]);
 
-  // Dummy Ad 3-second countdown
-  useEffect(() => {
-    if (!dummyAd) return;
-    if (dummyAd.secondsLeft <= 0) {
-      const reward = dummyAd.rewardType;
-      setDummyAd(null);
+  const showBanner = useCallback((msg: string, durationMs = 1500) => {
+    setStatusBanner(msg);
+    window.setTimeout(() => {
+      setStatusBanner((prev) => (prev === msg ? null : prev));
+    }, durationMs);
+  }, []);
+
+  const grantAdReward = useCallback(
+    (reward: 'hint' | 'time' | 'heart') => {
       if (reward === 'hint') {
-        const hintId = session.getHint(true);
-        if (hintId) {
-          soundManager.playHint();
-          haptics.tap();
-          const arrow = session.getRemainingArrows().find((a) => a.id === hintId);
-          if (arrow) {
-            sceneRef.current?.showHint(arrow);
-            showBanner('Ad Reward: Highlighted a clear arrow!');
-          }
-        }
+        soundManager.playHint();
+        haptics.tap();
+        setFreeHintsLeft((c) => c + 1);
+        showBanner('Ad Reward: +1 Extra Hint Added!');
       } else if (reward === 'time') {
         soundManager.playCoin();
         haptics.success();
@@ -150,6 +152,45 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         setHearts(1);
         showBanner('Ad Reward: +1 Heart Restored!');
       }
+    },
+    [showBanner]
+  );
+
+  const launchRewardedAd = useCallback(
+    async (rewardType: 'hint' | 'time' | 'heart') => {
+      if (watchingAd) return;
+      soundManager.playButton();
+      if (admobService.isNative()) {
+        setWatchingAd(true);
+        showBanner('Loading AdMob Rewarded Ad...');
+        try {
+          const { shown, rewarded, error } = await admobService.showRewarded();
+          if (shown) {
+            if (rewarded) {
+              grantAdReward(rewardType);
+            } else {
+              showBanner('Watch the full ad to earn your reward!');
+            }
+          } else {
+            showBanner(error ?? 'Ad not ready yet. Check internet & try again.');
+          }
+        } finally {
+          setWatchingAd(false);
+        }
+        return;
+      }
+      setDummyAd({ rewardType, secondsLeft: 3 });
+    },
+    [grantAdReward, showBanner, watchingAd]
+  );
+
+  // Dummy Ad 3-second countdown (web preview / offline fallback)
+  useEffect(() => {
+    if (!dummyAd) return;
+    if (dummyAd.secondsLeft <= 0) {
+      const reward = dummyAd.rewardType;
+      setDummyAd(null);
+      grantAdReward(reward);
       return;
     }
 
@@ -157,14 +198,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
       setDummyAd((curr) => (curr ? { ...curr, secondsLeft: curr.secondsLeft - 1 } : null));
     }, 1000);
     return () => window.clearTimeout(adTimer);
-  }, [dummyAd, session]);
-
-  const showBanner = useCallback((msg: string, durationMs = 1500) => {
-    setStatusBanner(msg);
-    window.setTimeout(() => {
-      setStatusBanner((prev) => (prev === msg ? null : prev));
-    }, durationMs);
-  }, []);
+  }, [dummyAd, grantAdReward]);
 
   const handleArrowTap = useCallback(
     (arrowId: string) => {
@@ -277,6 +311,12 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   };
 
   const handleRestart = () => {
+    if (isRapidFire && (hearts <= 0 || timeLeft <= 0 || completionResult)) {
+      if (onConsumeRapidFirePlay && !onConsumeRapidFirePlay()) {
+        onExitToMenu();
+        return;
+      }
+    }
     completionTriggeredRef.current = false;
     nextTriggeredRef.current = false;
     halfwayShownRef.current = false;
@@ -292,6 +332,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
     setTimeLeft(timeLimitSec);
     setFreeHintsLeft(3);
     setFreeExtraTimeUsed(0);
+    setWatchingAd(false);
     setDummyAd(null);
     setPaused(false);
     setCompletionResult(null);
@@ -299,7 +340,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
   };
 
   const handleHint = () => {
-    if (!boardPlayable || paused || dummyAd || completionResult || hearts <= 0 || timeLeft <= 0) return;
+    if (!boardPlayable || paused || watchingAd || dummyAd || completionResult || hearts <= 0 || timeLeft <= 0) return;
     if (freeHintsLeft > 0) {
       const hintId = session.getHint(true);
       if (!hintId) return;
@@ -312,8 +353,8 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         showBanner('Highlighted a clear arrow!');
       }
     } else {
-      // > 3 hints requires watching a dummy ad
-      setDummyAd({ rewardType: 'hint', secondsLeft: 3 });
+      // > 3 hints requires watching a rewarded ad
+      launchRewardedAd('hint');
     }
   };
 
@@ -371,7 +412,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
             {isDailyChallenge
               ? 'Special Puzzle'
               : isRapidFire
-              ? `40s Complex • ${level.cols}×${level.rows}`
+              ? `30s Complex • ${level.cols}×${level.rows}`
               : `${level.difficulty} • ${level.cols}×${level.rows}`}
           </div>
         </div>
@@ -572,7 +613,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
               arrows remaining.
             </p>
 
-            {freeExtraTimeUsed < 2 ? (
+            {!isRapidFire && freeExtraTimeUsed < 2 ? (
               <button
                 className="btn-3d btn-emerald"
                 onClick={() => {
@@ -589,7 +630,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
             ) : (
               <button
                 className="btn-3d btn-amber"
-                onClick={() => setDummyAd({ rewardType: 'time', secondsLeft: 3 })}
+                onClick={() => launchRewardedAd('time')}
                 style={{ padding: '14px 16px', fontSize: 15, minHeight: 50 }}
               >
                 Watch Ad for +20s Time
@@ -627,7 +668,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
             </p>
             <button
               className="btn-3d btn-amber"
-              onClick={() => setDummyAd({ rewardType: 'heart', secondsLeft: 3 })}
+              onClick={() => launchRewardedAd('heart')}
               style={{ padding: '13px 16px', fontSize: 15, minHeight: 48 }}
             >
               Watch Ad for +1 Heart
@@ -654,12 +695,16 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         <LevelCompleteModal
           levelId={level.id}
           isDailyChallenge={isDailyChallenge}
+          isRapidFire={isRapidFire}
           stars={completionResult.stars}
           coinsEarned={completionResult.coinsEarned}
           unlockedAchievementTitle={completionResult.unlockedAchievementTitle}
           moves={moves}
           timeFormatted={timeUsedFormatted}
-          hasNextLevel={!isDailyChallenge}
+          hasNextLevel={
+            !isDailyChallenge &&
+            (!isRapidFire || MAX_DAILY_RAPID_FIRE - getRapidFirePlaysToday(save) > 0)
+          }
           onNextLevel={() => {
             if (nextTriggeredRef.current) return;
             nextTriggeredRef.current = true;

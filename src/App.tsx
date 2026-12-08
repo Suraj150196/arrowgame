@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
+import { admobService } from './services/admobService';
+import { WebBannerAd, WebInterstitialModal } from './components/WebAdPreview';
 import { haptics } from './audio/haptics';
 import { soundManager } from './audio/soundManager';
 import { BOARD_THEMES } from './data/themes';
@@ -22,8 +24,12 @@ import { HowToPlayScreen } from './screens/HowToPlayScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import {
   appendActivityLog,
+  getCoinAdsWatchedToday,
+  getRapidFirePlaysToday,
   getTodayDateStr,
   loadSaveData,
+  MAX_DAILY_COIN_ADS,
+  MAX_DAILY_RAPID_FIRE,
   persistSaveData,
   PlayerSaveData,
   recordLevelCompletion,
@@ -38,6 +44,8 @@ export const App: React.FC = () => {
   const [isDailyMode, setIsDailyMode] = useState(false);
   const [isRapidFireMode, setIsRapidFireMode] = useState(false);
   const [rapidFireSeed, setRapidFireSeed] = useState(1);
+  const [showWebInterstitial, setShowWebInterstitial] = useState(false);
+  const pendingNextLevelRef = useRef<(() => void) | null>(null);
   const levelCacheRef = useRef<Map<number, LevelDef>>(new Map());
   const seenSignaturesRef = useRef<Set<string>>(new Set());
 
@@ -50,7 +58,21 @@ export const App: React.FC = () => {
     });
 
     StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
+    admobService.initialize().catch(() => {});
   }, []);
+
+  const showBannerArea = Boolean(
+    save?.onboardingCompleted && screen !== 'splash' && screen !== 'onboarding'
+  );
+
+  // Show Inline Adaptive Banner on all post-onboarding screens including every gameplay level
+  useEffect(() => {
+    if (!showBannerArea) {
+      admobService.hideBanner().catch(() => {});
+    } else {
+      admobService.showAdaptiveBanner().catch(() => {});
+    }
+  }, [showBannerArea]);
 
   // Sync audio/haptics & persist whenever save changes
   const updateSave = useCallback((updater: (prev: PlayerSaveData) => PlayerSaveData) => {
@@ -143,6 +165,16 @@ export const App: React.FC = () => {
   }, [save]);
 
   const handleStartLevel = (levelId: number, daily = false, rapidFire = false) => {
+    if (rapidFire && save) {
+      const usedToday = getRapidFirePlaysToday(save);
+      if (usedToday >= MAX_DAILY_RAPID_FIRE) return;
+      const today = getTodayDateStr();
+      updateSave((s) => ({
+        ...s,
+        rapidFirePlayedDate: today,
+        rapidFirePlayedCountToday: (s.rapidFirePlayedDate === today ? (s.rapidFirePlayedCountToday ?? 0) : 0) + 1,
+      }));
+    }
     setActiveLevelId(levelId);
     setIsDailyMode(daily);
     setIsRapidFireMode(rapidFire);
@@ -169,7 +201,12 @@ export const App: React.FC = () => {
         enabled={save?.settings.highQualityEffects ?? true}
       />
 
-      <div className="mobile-viewport">
+      <div
+        className="mobile-viewport"
+        style={{
+          paddingBottom: admobService.isNative() && showBannerArea ? 58 : 0,
+        }}
+      >
         {(!save || screen === 'splash') && (
           <SplashScreen onReady={handleSplashReady} />
         )}
@@ -243,14 +280,14 @@ export const App: React.FC = () => {
                   };
                 }
                 if (isRapidFireMode) {
-                  earned = 20;
+                  earned = 10;
                   return {
                     ...s,
                     coins: s.coins + earned,
                     activityLog: appendActivityLog(s.activityLog, {
                       type: 'daily',
                       title: 'Rapid Fire Cleared!',
-                      detail: `40s Complex Board • ${moves} moves`,
+                      detail: `30s Complex Board • ${moves} moves`,
                       coinsDelta: earned,
                     }),
                     stats: {
@@ -290,11 +327,48 @@ export const App: React.FC = () => {
                 updateSave((s) => recordLevelFailure(s));
               }
             }}
-            onNextLevel={() => {
-              if (isRapidFireMode) {
-                setRapidFireSeed((n) => n + 1);
+            onConsumeRapidFirePlay={() => {
+              if (!save) return false;
+              const used = getRapidFirePlaysToday(save);
+              if (used >= MAX_DAILY_RAPID_FIRE) return false;
+              const today = getTodayDateStr();
+              updateSave((s) => ({
+                ...s,
+                rapidFirePlayedDate: today,
+                rapidFirePlayedCountToday: getRapidFirePlaysToday(s) + 1,
+              }));
+              return true;
+            }}
+            onNextLevel={async () => {
+              const advance = () => {
+                if (isRapidFireMode) {
+                  if (!save || getRapidFirePlaysToday(save) >= MAX_DAILY_RAPID_FIRE) {
+                    setScreen('rapidfire');
+                    return;
+                  }
+                  const today = getTodayDateStr();
+                  updateSave((s) => ({
+                    ...s,
+                    rapidFirePlayedDate: today,
+                    rapidFirePlayedCountToday: getRapidFirePlaysToday(s) + 1,
+                  }));
+                  setRapidFireSeed((n) => n + 1);
+                } else {
+                  setActiveLevelId((curr) => curr + 1);
+                }
+              };
+              const shouldShowInterstitial =
+                !isRapidFireMode && !isDailyMode && activeLevelId > 0 && activeLevelId % 10 === 0;
+              if (!shouldShowInterstitial) {
+                advance();
+                return;
+              }
+              if (admobService.isNative()) {
+                await admobService.showInterstitial().catch(() => {});
+                advance();
               } else {
-                setActiveLevelId((curr) => curr + 1);
+                pendingNextLevelRef.current = advance;
+                setShowWebInterstitial(true);
               }
             }}
             onExitToMenu={() => setScreen('menu')}
@@ -305,6 +379,24 @@ export const App: React.FC = () => {
           <DailyChallengeScreen
             save={save}
             onStartDaily={(id) => handleStartLevel(id, true, false)}
+            onEarnAdCoins={(coins) => {
+              const today = getTodayDateStr();
+              updateSave((s) => {
+                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
+                return {
+                  ...s,
+                  coins: s.coins + coins,
+                  coinAdWatchedDate: today,
+                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'reward',
+                    title: 'Rewarded Ad Bonus',
+                    detail: 'Watched rewarded ad for extra coins',
+                    coinsDelta: coins,
+                  }),
+                };
+              });
+            }}
             onBack={() => setScreen('menu')}
           />
         )}
@@ -313,6 +405,24 @@ export const App: React.FC = () => {
           <RapidFireScreen
             save={save}
             onStartRapidFire={() => handleStartLevel(save.currentLevel, false, true)}
+            onEarnAdCoins={(coins) => {
+              const today = getTodayDateStr();
+              updateSave((s) => {
+                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
+                return {
+                  ...s,
+                  coins: s.coins + coins,
+                  coinAdWatchedDate: today,
+                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'reward',
+                    title: 'Rewarded Ad Bonus',
+                    detail: 'Watched rewarded ad for extra coins',
+                    coinsDelta: coins,
+                  }),
+                };
+              });
+            }}
             onBack={() => setScreen('menu')}
           />
         )}
@@ -335,6 +445,24 @@ export const App: React.FC = () => {
                 }),
               }));
             }}
+            onEarnAdCoins={(coins) => {
+              const today = getTodayDateStr();
+              updateSave((s) => {
+                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
+                return {
+                  ...s,
+                  coins: s.coins + coins,
+                  coinAdWatchedDate: today,
+                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'reward',
+                    title: 'Rewarded Ad Bonus',
+                    detail: 'Watched rewarded ad for extra coins',
+                    coinsDelta: coins,
+                  }),
+                };
+              });
+            }}
             onBack={() => setScreen('menu')}
           />
         )}
@@ -354,6 +482,24 @@ export const App: React.FC = () => {
                   coinsDelta: coins,
                 }),
               }));
+            }}
+            onEarnAdCoins={(coins) => {
+              const today = getTodayDateStr();
+              updateSave((s) => {
+                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
+                return {
+                  ...s,
+                  coins: s.coins + coins,
+                  coinAdWatchedDate: today,
+                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'reward',
+                    title: 'Rewarded Ad Bonus',
+                    detail: 'Watched rewarded ad for extra coins',
+                    coinsDelta: coins,
+                  }),
+                };
+              });
             }}
             onBack={() => setScreen('menu')}
           />
@@ -406,6 +552,42 @@ export const App: React.FC = () => {
             onSelectSkin={(skinId) => {
               updateSave((s) => ({ ...s, activeSkinId: skinId }));
             }}
+            onEarnCoins={(coins) => {
+              const today = getTodayDateStr();
+              updateSave((s) => {
+                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
+                return {
+                  ...s,
+                  coins: s.coins + coins,
+                  coinAdWatchedDate: today,
+                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'reward',
+                    title: 'Rewarded Ad Bonus',
+                    detail: 'Watched rewarded ad in Theme Shop',
+                    coinsDelta: coins,
+                  }),
+                };
+              });
+            }}
+            onEarnAdCoins={(coins) => {
+              const today = getTodayDateStr();
+              updateSave((s) => {
+                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
+                return {
+                  ...s,
+                  coins: s.coins + coins,
+                  coinAdWatchedDate: today,
+                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'reward',
+                    title: 'Rewarded Ad Bonus',
+                    detail: 'Watched rewarded ad for extra coins',
+                    coinsDelta: coins,
+                  }),
+                };
+              });
+            }}
             onBack={() => setScreen('menu')}
           />
         )}
@@ -420,6 +602,24 @@ export const App: React.FC = () => {
               resetSaveData().then((fresh) => {
                 setSave(fresh);
                 setScreen('menu');
+              });
+            }}
+            onEarnAdCoins={(coins) => {
+              const today = getTodayDateStr();
+              updateSave((s) => {
+                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
+                return {
+                  ...s,
+                  coins: s.coins + coins,
+                  coinAdWatchedDate: today,
+                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'reward',
+                    title: 'Rewarded Ad Bonus',
+                    detail: 'Watched rewarded ad for extra coins',
+                    coinsDelta: coins,
+                  }),
+                };
               });
             }}
             onBack={() => setScreen('menu')}
@@ -457,7 +657,38 @@ export const App: React.FC = () => {
                 setScreen('onboarding');
               });
             }}
+            onEarnAdCoins={(coins) => {
+              const today = getTodayDateStr();
+              updateSave((s) => {
+                if (getCoinAdsWatchedToday(s) >= MAX_DAILY_COIN_ADS) return s;
+                return {
+                  ...s,
+                  coins: s.coins + coins,
+                  coinAdWatchedDate: today,
+                  coinAdWatchedCountToday: getCoinAdsWatchedToday(s) + 1,
+                  activityLog: appendActivityLog(s.activityLog, {
+                    type: 'reward',
+                    title: 'Rewarded Ad Bonus',
+                    detail: 'Watched rewarded ad for extra coins',
+                    coinsDelta: coins,
+                  }),
+                };
+              });
+            }}
             onBack={() => setScreen('menu')}
+          />
+        )}
+
+        {!admobService.isNative() && showBannerArea && <WebBannerAd />}
+
+        {showWebInterstitial && (
+          <WebInterstitialModal
+            onClose={() => {
+              setShowWebInterstitial(false);
+              const fn = pendingNextLevelRef.current;
+              pendingNextLevelRef.current = null;
+              fn?.();
+            }}
           />
         )}
       </div>

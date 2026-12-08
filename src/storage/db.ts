@@ -70,6 +70,10 @@ export interface PlayerSaveData {
   lastDailyLoginDate: string | null; // YYYY-MM-DD
   dailyLoginStreak: number;
   completedDailyDates: string[];
+  rapidFirePlayedDate?: string | null; // YYYY-MM-DD
+  rapidFirePlayedCountToday?: number;
+  coinAdWatchedDate?: string | null; // YYYY-MM-DD
+  coinAdWatchedCountToday?: number;
   activityLog: ActivityLogEntry[];
   dynamicAchievements: DynamicAchievement[];
   skillProfile: AdaptiveSkillProfile;
@@ -82,6 +86,19 @@ const DB_NAME = 'arrow_escape_ultimate_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'player_state';
 const SAVE_KEY = 'primary_profile';
+
+export const MAX_DAILY_RAPID_FIRE = 4;
+export const MAX_DAILY_COIN_ADS = 2;
+
+export function getRapidFirePlaysToday(save: PlayerSaveData): number {
+  const today = getTodayDateStr();
+  return save.rapidFirePlayedDate === today ? (save.rapidFirePlayedCountToday ?? 0) : 0;
+}
+
+export function getCoinAdsWatchedToday(save: PlayerSaveData): number {
+  const today = getTodayDateStr();
+  return save.coinAdWatchedDate === today ? (save.coinAdWatchedCountToday ?? 0) : 0;
+}
 
 export function createDefaultSaveData(): PlayerSaveData {
   return {
@@ -104,6 +121,10 @@ export function createDefaultSaveData(): PlayerSaveData {
     lastDailyLoginDate: null,
     dailyLoginStreak: 0,
     completedDailyDates: [],
+    rapidFirePlayedDate: null,
+    rapidFirePlayedCountToday: 0,
+    coinAdWatchedDate: null,
+    coinAdWatchedCountToday: 0,
     activityLog: [],
     dynamicAchievements: [],
     skillProfile: createInitialSkillProfile(),

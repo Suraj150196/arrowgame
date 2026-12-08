@@ -1,7 +1,7 @@
 import React from 'react';
 import { Button } from '../components/Button';
 import { BackIcon, CoinIcon, FlameGlyphIcon, PlayIcon } from '../components/Icons';
-import { PlayerSaveData } from '../storage/db';
+import { getRapidFirePlaysToday, MAX_DAILY_RAPID_FIRE, PlayerSaveData } from '../storage/db';
 
 interface RapidFireScreenProps {
   save: PlayerSaveData;
@@ -14,6 +14,9 @@ export const RapidFireScreen: React.FC<RapidFireScreenProps> = ({
   onStartRapidFire,
   onBack,
 }) => {
+  const playsUsed = getRapidFirePlaysToday(save);
+  const playsLeft = Math.max(0, MAX_DAILY_RAPID_FIRE - playsUsed);
+
   return (
     <div className="screen-enter" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="top-bar">
@@ -39,15 +42,15 @@ export const RapidFireScreen: React.FC<RapidFireScreenProps> = ({
             <FlameGlyphIcon size={44} color="#FB7185" />
           </div>
           <div className="font-mono-num" style={{ fontSize: 12, fontWeight: 700, color: '#FB7185', letterSpacing: '0.16em' }}>
-            40 SECONDS • HIGH COMPLEXITY
+            30 SECONDS • {playsLeft} / {MAX_DAILY_RAPID_FIRE} DAILY LEFT
           </div>
           <h3 className="font-display" style={{ margin: '8px 0 10px', fontSize: 25, fontWeight: 900 }}>
             Rapid Fire Challenge
           </h3>
           <p style={{ margin: '0 0 20px', fontSize: 14, color: '#A1A1AA', lineHeight: 1.6 }}>
             Solve a large, densely nested puzzle within{' '}
-            <strong style={{ color: '#FFFFFF' }}>40 seconds</strong> to win{' '}
-            <strong style={{ color: '#FBBF24' }}>+20 Coins</strong>!
+            <strong style={{ color: '#FFFFFF' }}>30 seconds</strong> to win{' '}
+            <strong style={{ color: '#FBBF24' }}>+10 Coins</strong>! ({MAX_DAILY_RAPID_FIRE} plays per day)
           </p>
 
           <div
@@ -67,19 +70,19 @@ export const RapidFireScreen: React.FC<RapidFireScreenProps> = ({
             }}
           >
             <CoinIcon size={15} />
-            <span>Win Reward: +20 Coins</span>
+            <span>Win Reward: +10 Coins</span>
           </div>
 
-          <Button fullWidth size="lg" variant="primary" onClick={onStartRapidFire}>
+          <Button fullWidth size="lg" variant={playsLeft > 0 ? 'primary' : 'glass'} disabled={playsLeft <= 0} onClick={onStartRapidFire}>
             <PlayIcon size={18} />
-            <span>Start Rapid Fire (40s)</span>
+            <span>{playsLeft > 0 ? `Start Rapid Fire (30s)` : `Daily Limit Reached (${MAX_DAILY_RAPID_FIRE}/${MAX_DAILY_RAPID_FIRE})`}</span>
           </Button>
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 2px' }}>
           <div>
             <div style={{ fontSize: 14, fontWeight: 700 }}>Rapid Fire Wins</div>
-            <div style={{ fontSize: 12, color: '#71717A', marginTop: 2 }}>Complex boards cleared in 40s</div>
+            <div style={{ fontSize: 12, color: '#71717A', marginTop: 2 }}>Complex boards cleared in 30s</div>
           </div>
           <div className="font-mono-num" style={{ fontSize: 24, fontWeight: 700, color: '#FB7185' }}>
             {save.stats.rapidFireCompleted ?? 0}

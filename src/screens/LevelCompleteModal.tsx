@@ -5,6 +5,7 @@ import { CoinIcon, PlayIcon, StarIcon } from '../components/Icons';
 interface LevelCompleteModalProps {
   levelId: number;
   isDailyChallenge: boolean;
+  isRapidFire?: boolean;
   stars: 1 | 2 | 3;
   coinsEarned: number;
   unlockedAchievementTitle?: string | null;
@@ -30,6 +31,7 @@ const NEON_COLORS = ['#38BDF8', '#34D399', '#FBBF24', '#FB7185', '#A78BFA', '#FF
 export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
   levelId,
   isDailyChallenge,
+  isRapidFire = false,
   stars,
   coinsEarned,
   unlockedAchievementTitle,
@@ -139,7 +141,11 @@ export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
             letterSpacing: '0.18em',
           }}
         >
-          {isDailyChallenge ? 'DAILY CHALLENGE CLEARED' : `LEVEL ${levelId} COMPLETE`}
+          {isDailyChallenge
+            ? 'DAILY CHALLENGE CLEARED'
+            : isRapidFire
+            ? 'RAPID FIRE CLEARED'
+            : `LEVEL ${levelId} COMPLETE`}
         </div>
 
         <h2 className="font-display" style={{ margin: 0, fontSize: 28, fontWeight: 900, letterSpacing: '-0.02em' }}>

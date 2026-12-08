@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { soundManager } from '../audio/soundManager';
 import { Button } from '../components/Button';
 import { BackIcon, CheckBadgeIcon, CoinIcon, LockIcon } from '../components/Icons';
 import { ARROW_SKINS, BOARD_THEMES, BoardTheme } from '../data/themes';
-import { PlayerSaveData } from '../storage/db';
+import { admobService } from '../services/admobService';
+import { getCoinAdsWatchedToday, MAX_DAILY_COIN_ADS, PlayerSaveData } from '../storage/db';
 
 interface ThemeShopScreenProps {
   save: PlayerSaveData;
@@ -11,6 +12,7 @@ interface ThemeShopScreenProps {
   onSelectTheme: (themeId: string) => void;
   onUnlockSkin: (skinId: string, price: number) => void;
   onSelectSkin: (skinId: string) => void;
+  onEarnCoins?: (coins: number) => void;
   onBack: () => void;
 }
 
@@ -20,11 +22,53 @@ export const ThemeShopScreen: React.FC<ThemeShopScreenProps> = ({
   onSelectTheme,
   onUnlockSkin,
   onSelectSkin,
+  onEarnCoins,
   onBack,
 }) => {
   const [tab, setTab] = useState<'themes' | 'skins'>('themes');
   const [pendingTheme, setPendingTheme] = useState<BoardTheme | null>(null);
+  const [adCountdown, setAdCountdown] = useState<number | null>(null);
+  const [adNotice, setAdNotice] = useState<string | null>(null);
   const purchaseLockRef = useRef(false);
+  const coinAdsUsed = getCoinAdsWatchedToday(save);
+  const coinAdsLeft = Math.max(0, MAX_DAILY_COIN_ADS - coinAdsUsed);
+
+  useEffect(() => {
+    if (adCountdown === null) return;
+    if (adCountdown <= 0) {
+      setAdCountdown(null);
+      soundManager.playCoin();
+      onEarnCoins?.(10);
+      setAdNotice('+10 Coins earned from Rewarded Ad!');
+      window.setTimeout(() => setAdNotice(null), 2000);
+      return;
+    }
+    const t = window.setTimeout(() => setAdCountdown((c) => (c !== null ? c - 1 : null)), 1000);
+    return () => window.clearTimeout(t);
+  }, [adCountdown, onEarnCoins]);
+
+  const handleWatchRewardedCoins = async () => {
+    if (coinAdsLeft <= 0 || adCountdown !== null) return;
+    soundManager.playButton();
+    if (admobService.isNative()) {
+      setAdNotice('Loading AdMob Rewarded Ad...');
+      const { shown, rewarded, error } = await admobService.showRewarded();
+      if (shown) {
+        if (rewarded) {
+          soundManager.playCoin();
+          onEarnCoins?.(10);
+          setAdNotice('+10 Coins earned from Rewarded Ad!');
+        } else {
+          setAdNotice('Watch the full ad to earn +10 Coins!');
+        }
+      } else {
+        setAdNotice(error ?? 'Ad not ready yet. Check internet & try again.');
+      }
+      window.setTimeout(() => setAdNotice(null), 2500);
+      return;
+    }
+    setAdCountdown(3);
+  };
 
   const toHex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
@@ -233,6 +277,47 @@ export const ThemeShopScreen: React.FC<ThemeShopScreenProps> = ({
         </div>
       </div>
 
+      <div style={{ padding: '0 18px 8px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            padding: '10px 12px',
+            borderRadius: 14,
+            background: 'rgba(251, 191, 36, 0.1)',
+            border: '1px solid rgba(251, 191, 36, 0.3)',
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: '#FDE68A' }}>Need More Coins?</div>
+            <div style={{ fontSize: 11, color: '#A1A1AA' }}>
+              {adNotice ??
+                (coinAdsLeft > 0
+                  ? `Watch ad for +10 Coins (${coinAdsLeft}/${MAX_DAILY_COIN_ADS} left today)`
+                  : `Daily limit reached (${MAX_DAILY_COIN_ADS}/${MAX_DAILY_COIN_ADS} watched today)`)}
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant={coinAdsLeft > 0 ? 'amber' : 'glass'}
+            disabled={coinAdsLeft <= 0 || adCountdown !== null}
+            onClick={handleWatchRewardedCoins}
+          >
+            {coinAdsLeft > 0 ? (
+              <>
+                <span>+10</span>
+                <CoinIcon size={12} />
+                <span>Ad</span>
+              </>
+            ) : (
+              <span>Limit {MAX_DAILY_COIN_ADS}/{MAX_DAILY_COIN_ADS}</span>
+            )}
+          </Button>
+        </div>
+      </div>
+
       <div className="scroll-area" style={{ display: 'flex', flexDirection: 'column' }}>
         {tab === 'themes' &&
           BOARD_THEMES.map((theme, idx) => {
@@ -421,6 +506,26 @@ export const ThemeShopScreen: React.FC<ThemeShopScreenProps> = ({
             );
           })}
       </div>
+
+      {/* Web Rewarded Ad Simulation Modal */}
+      {adCountdown !== null && (
+        <div className="modal-backdrop">
+          <div className="mono-panel modal-panel" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#FBBF24', letterSpacing: '0.18em' }}>
+              REWARDED AD TEST
+            </div>
+            <h3 className="font-display" style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>
+              Sponsor Break
+            </h3>
+            <p style={{ margin: 0, fontSize: 13, color: '#A1A1AA' }}>
+              Earning <strong style={{ color: '#FBBF24' }}>+10 Coins</strong>...
+            </p>
+            <div className="font-mono-num" style={{ fontSize: 38, fontWeight: 900, color: '#FFFFFF' }}>
+              {adCountdown}s
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Purchase Confirmation Modal */}
       {pendingTheme && (

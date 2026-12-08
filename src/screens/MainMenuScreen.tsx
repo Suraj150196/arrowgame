@@ -162,11 +162,11 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             <FlameGlyphIcon size={21} color="#FB7185" />
             <div>
               <div className="font-display" style={{ fontSize: 15, fontWeight: 700 }}>Rapid Fire</div>
-              <div style={{ fontSize: 12, color: '#71717A' }}>40s • Large complex board</div>
+              <div style={{ fontSize: 12, color: '#71717A' }}>30s • Large complex board</div>
             </div>
           </div>
           <span className="font-mono-num" style={{ fontSize: 12, color: '#FB7185', fontWeight: 700 }}>
-            +20
+            +10
           </span>
         </button>
 
