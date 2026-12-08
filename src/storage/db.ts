@@ -60,6 +60,7 @@ export interface PlayerSaveData {
   unlockedThemes: string[];
   activeThemeId: string;
   themeLockResetV3?: boolean;
+  themeLockResetV4?: boolean;
   unlockedSkins: string[];
   activeSkinId: string;
   skinLockResetV2?: boolean;
@@ -93,6 +94,7 @@ export function createDefaultSaveData(): PlayerSaveData {
     unlockedThemes: ['midnight_sapphire', 'forest_canopy'],
     activeThemeId: 'midnight_sapphire',
     themeLockResetV3: true,
+    themeLockResetV4: true,
     unlockedSkins: ['prism_gloss'],
     activeSkinId: 'prism_gloss',
     skinLockResetV2: true,
@@ -160,27 +162,15 @@ export async function loadSaveData(): Promise<PlayerSaveData> {
             merged.skinLockResetV2 = true;
             persistSaveData(merged);
           }
-          if (!req.result.themeLockResetV3) {
+          if (!req.result.themeLockResetV4) {
             merged.unlockedThemes = ['midnight_sapphire', 'forest_canopy'];
             if (!merged.unlockedThemes.includes(merged.activeThemeId)) {
               merged.activeThemeId = 'midnight_sapphire';
             }
             merged.themeLockResetV3 = true;
+            merged.themeLockResetV4 = true;
             persistSaveData(merged);
           }
-          // Temporary test unlock for all Board Themes (will lock back after user tests)
-          const allTestThemes = [
-            'midnight_sapphire',
-            'obsidian_gold',
-            'emerald_sanctum',
-            'cyber_amethyst',
-            'forest_canopy',
-            'ocean_abyss',
-            'volcano_magma',
-            'ice_kingdom',
-            'cosmic_galaxy',
-          ];
-          merged.unlockedThemes = Array.from(new Set([...(merged.unlockedThemes ?? []), ...allTestThemes]));
           let sequentialMax = 1;
           while (merged.levelProgress[sequentialMax]?.completed) {
             sequentialMax++;
